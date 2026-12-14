@@ -30,7 +30,8 @@ def validate_quota(raw: object) -> dict:
             raise ValueError("Invalid model observation")
         name = model["name"]
         if (not isinstance(name, str) or len(name) > 80 or not _NAME.fullmatch(name)
-                or name.strip() != name or re.search(r"[A-Za-z0-9_-]{24,}", name)
+                or " ".join(name.split()) != name
+                or re.search(r"[A-Za-z0-9_-]{24,}|\d{9,}|\bprojects?(?:id)?\b", name, re.I)
                 or name.casefold() in seen):
             raise ValueError("Invalid or duplicate model")
         seen.add(name.casefold())

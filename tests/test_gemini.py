@@ -45,7 +45,8 @@ def test_config(tmp_path, bad):
     {"models": [MODEL] * 101}, {"models": [{**MODEL, "raw": "sensitive"}]},
     {"models": [{**MODEL, "rpm": None, "tpm": None, "rpd": [0, 0]}]},
     *({"models": [{**MODEL, "name": value}]} for value in
-      ("Gemini <script>", "Gemini x@test.org", "Other", "Gemini " + "a"*24, "Gemini " + "a "*40)),
+      ("Gemini <script>", "Gemini x@test.org", "Gemini projects/example", "Gemini 123456789012",
+       "Gemini Project ID", "Gemini projectId", "Gemini  Extra", "Other", "Gemini " + "a"*24, "Gemini " + "a "*40)),
     *({"models": [{**MODEL, "tpm": value}]} for value in
       ([True, 10], [3, -1], [None, 1], [1, 1.2], [2], [1, 10**12+1], "1 / 2")),
 ])
