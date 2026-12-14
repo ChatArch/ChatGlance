@@ -82,6 +82,9 @@ def load_resource_config(path: Path) -> list[dict[str, Any]]:
             if (set(item) != {"id", "type", "enabled", "profile"}
                     or not isinstance(item["profile"], str) or not _PROFILE.fullmatch(item["profile"])):
                 raise ValueError("invalid shared traffic source")
+        elif item.get("type") == gemini.ULTRA_TYPE:
+            if item["id"] != "ultra" or set(item) != {"id", "type", "enabled"}:
+                raise ValueError("invalid Ultra developer grant source")
         elif item.get("type") == gemini.TYPE:
             if item["id"] != "free" or set(item) != {"id", "type", "enabled"}:
                 raise ValueError("invalid Gemini free-tier source")
@@ -174,6 +177,59 @@ def gemini_snapshot(private_root: Path | None, *, now: datetime) -> dict:
                 status = "overdue"
         result.update(status=status, checked_at=raw["attempted_at"])
     except (OSError, ValueError, TypeError, OverflowError, RecursionError):
+        result["status"] = "invalid_data"
+    return result
+
+
+def ultra_snapshot(private_root: Path | None, *, now: datetime) -> dict:
+    """Read a minimal dated grant. A browser observation supersedes the manual seed."""
+    result = {"id": "ultra", "type": gemini.ULTRA_TYPE, "status": "pending", "grant": None,
+              "checked_at": None, "last_successful_at": None, "browser": False}
+    if private_root is None:
+        return result
+    folder = private_root / gemini.ULTRA_TYPE
+    browser = folder / "ultra.browser.json"
+    try:
+        if private_root.is_symlink() or folder.is_symlink() or browser.is_symlink():
+            raise ValueError("unsafe grant directory")
+        automated = browser.exists()
+        path = browser if automated else folder / "ultra.json"
+        if path.is_symlink():
+            raise ValueError("unsafe grant path")
+        if not path.exists():
+            return result
+        if path.stat().st_mode & 0o077:
+            raise ValueError("grant must be private")
+        raw = _private_json(path, 4096)
+        if not automated:
+            if raw.keys() != {"observed_at", "grant"}:
+                raise ValueError("unexpected manual fields")
+            raw = dict(schema=1, status="ok", grant=raw["grant"],
+                       attempted_at=raw["observed_at"], last_success_at=raw["observed_at"])
+        if (raw.keys() != {"schema", "status", "attempted_at", "last_success_at", "grant"}
+                or type(raw["schema"]) is not int or raw["schema"] != 1
+                or raw["status"] not in _BROWSER_ERRORS | {"ok"}):
+            raise ValueError("invalid grant state")
+        attempt = _timestamp(raw["attempted_at"], now)
+        status = raw["status"]
+        result.update(checked_at=raw["attempted_at"], browser=automated)
+        if raw["grant"] is None:
+            if status == "ok" or raw["last_success_at"] is not None:
+                raise ValueError("missing grant")
+        elif status not in {"account_mismatch", "invalid_data"}:
+            success = _timestamp(raw["last_success_at"], now)
+            if success > attempt or (status == "ok" and success != attempt):
+                raise ValueError("inconsistent grant timestamps")
+            grant = gemini.validate_grant(raw["grant"], observed_on=success.astimezone(_BEIJING).date())
+            today = now.astimezone(_BEIJING).date().isoformat()
+            if grant["month"] != today[:7] or grant["expires_on"] < today:
+                status = "outdated"
+            else:
+                result.update(grant=grant, last_successful_at=raw["last_success_at"])
+                if status == "ok" and now - success > timedelta(hours=36):
+                    status = "overdue"
+        result["status"] = status
+    except (ValueError, OSError, TypeError, OverflowError, RecursionError):
         result["status"] = "invalid_data"
     return result
 
@@ -519,6 +575,9 @@ def collect_resources(sources: list[dict], previous: list[dict], fetch_source: C
     output = []
     for source in sources:
         if not source["enabled"]:
+            continue
+        if source["type"] == gemini.ULTRA_TYPE:
+            output.append(ultra_snapshot(private_dir, now=parse_observation_time(now)))
             continue
         if source["type"] == gemini.TYPE:
             output.append(gemini_snapshot(private_dir, now=parse_observation_time(now)))

@@ -785,7 +785,8 @@ def _credit_summary(credit: dict[str, Any], today: date, *, browser: bool, compa
 def render_account_limits_html(data: dict[str, Any], *, allow_controls: bool = True) -> str:
     from .resource_subscriptions import CREDIT_TYPES, SOURCE_URL
     from .gemini import TYPE as GEMINI_TYPE
-    from .gemini_view import render_gemini
+    from .gemini import ULTRA_TYPE
+    from .gemini_view import render_gemini, render_ultra
     from .xmrth import TYPE as XMRTH_TYPE
     from .xmrth_view import render_xmrth
     normalized = normalize_account_limits_data(data)
@@ -837,6 +838,9 @@ def render_account_limits_html(data: dict[str, Any], *, allow_controls: bool = T
         "network_error": "网络错误，当前用量未知", "invalid_data": "数据异常，当前用量未知",
     }
     for resource in normalized["resources"]:
+        if resource.get("type") == ULTRA_TYPE:
+            resource_cards.append(render_ultra(resource, now=datetime.now(BEIJING_TIMEZONE)))
+            continue
         if resource.get("type") == GEMINI_TYPE:
             resource_cards.append(render_gemini(resource, now=datetime.now(BEIJING_TIMEZONE)))
             continue

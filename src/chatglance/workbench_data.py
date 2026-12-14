@@ -62,7 +62,7 @@ def _project(directory: Path, key: str, private: bool):
 
         labels = {SOURCE_TYPE: "阿里云公网共享流量", AZURE_TYPE: "Azure for Students",
                   OPENAI_TYPE: "ChatGPT Pro API 赠金", xmrth.TYPE: "XMRth",
-                  gemini.TYPE: "Gemini API 免费额度"}
+                  gemini.TYPE: "Gemini API 免费额度", gemini.ULTRA_TYPE: "Gemini Ultra 开发者赠金"}
         data = subscription_snapshot(directory.parent)
         names = (labels.get(row.get("type"), row.get("title")) for row in data["resources"])
         rows = data["codex"]

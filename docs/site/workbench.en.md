@@ -72,6 +72,12 @@ Bind a free project in ChatBrowser on the main workbench host. Allow access to G
 
 [AI Studio](https://aistudio.google.com/rate-limit?timeRange=last-1-day) reports peaks over the past day against each model’s project-wide limits for requests per minute (RPM), input tokens per minute (TPM) and requests per day (RPD). Daily limits reset at midnight Pacific time. Peaks cannot establish today’s remaining allowance. The card lists models with a free allowance, distinguishes missing and unlimited values, flags readings older than 36 hours and hides old data on a project mismatch or tier change.
 
+## Gemini Ultra developer grant
+
+Append `- {id: ultra, type: gemini-ultra-credit, enabled: true}` to the main runtime’s `sources` list in `config/resource-subscriptions.yml`. This signed-in card shows the monthly offer, expiry, billing account availability and application status from [Developer Program benefits](https://me.developers.google.com/benefits). Check billing for the available balance. Eligible credits take priority, then usage can incur charges or draw on prepaid funds. See [billing rules](https://aistudio.google.com/docs/billing#buy-credits).
+
+Bind an account digest in ChatBrowser and optionally grant access to the benefits site. The collector reads the offer without applying credits or making payments. It writes `private/gemini-ultra-credit/ultra.browser.json`. Before the first sync, an owner-only `ultra.json` in the same folder can carry a manual observation, for example `{"observed_at":"2028-06-15T01:00:00Z","grant":{"month":"2028-06","monthly_usd":40,"expires_on":"2029-06-15","billing_available":false,"applied":false}}`. Omit identifiers, keys and payment details. The browser file takes precedence. Account mismatches hide previous offers. Observations over 36 hours old show a warning, and the new calendar month requires a new observation.
+
 ## XMRth daily check-in and traffic
 
 This card appears only on the signed-in main workbench's `account-limits` page. A daily ChatClash job on the remote host handles check-in. ChatGlance reads the plan, expiration, relay and direct traffic, reset date and check-in receipt during refresh. It never logs in, checks in or writes the session.

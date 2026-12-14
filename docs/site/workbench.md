@@ -72,6 +72,12 @@ chatglance --tree
 
 [AI Studio 限额页](https://aistudio.google.com/rate-limit?timeRange=last-1-day) 展示各模型过去 1 天的峰值与上限，按项目共享。RPM 是每分钟请求数，TPM 是每分钟输入 Token 数，RPD 是每日请求数。每日限额在太平洋时间午夜重置。峰值无法用于计算今天的剩余额度。卡片仅显示有免费额度的模型，区分缺失值和不限量。超过 36 小时提示过期，项目不匹配或退出免费层时隐藏旧数据。
 
+## Gemini Ultra 开发者赠金
+
+在主站 `config/resource-subscriptions.yml` 的 `sources` 列表追加 `- {id: ultra, type: gemini-ultra-credit, enabled: true}`。本卡独立于免费 API 限额，展示 [Google 开发者福利页](https://me.developers.google.com/benefits) 的月度金额、到期日、是否有可选结算账号和应用状态。可用余额需另查账单。Google 会优先消耗适用的赠金，之后可能扣除预存款或产生账单。详情见[计费规则](https://aistudio.google.com/docs/billing#buy-credits)。
+
+在 ChatBrowser 绑定开发者账号摘要，按需授权福利页的独立站点。浏览器只读，无权通过工作台领取或充值。浏览器观测文件为 `private/gemini-ultra-credit/ultra.browser.json`。首次同步前也可以在同目录下新建仅本人可读写的 `ultra.json`，按实际核验结果填写，例如 `{"observed_at":"2028-06-15T01:00:00Z","grant":{"month":"2028-06","monthly_usd":40,"expires_on":"2029-06-15","billing_available":false,"applied":false}}`。禁止填入账号、密钥和付款资料。浏览器文件优先，账号不符时隐藏旧数据。超过 36 小时提示过期，跨月后等待新一期核验。
+
 ## XMRth 每日签到与流量
 
 仅主工作台登录后的 `account-limits` 页面显示此卡片。签到由远端 ChatClash 的每日任务完成。ChatGlance 在刷新时只读查询套餐、到期日、中继与专线流量、重置日期及签到回执。它不会登录、签到或改写会话。

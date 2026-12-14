@@ -1,7 +1,8 @@
-"""Bounded, non-identifying Google AI Studio free-tier observations."""
+"""Validated Google AI Studio limits and Developer Program offers."""
 
 from __future__ import annotations
 
+from datetime import date
 import re
 
 TYPE = "gemini-api-free"
@@ -50,3 +51,23 @@ def validate_quota(raw: object) -> dict:
     if not models:
         raise ValueError("Missing free-tier limits")
     return {"tier": "free", "window_days": 1, "models": models}
+
+
+ULTRA_TYPE = "gemini-ultra-credit"
+
+
+def validate_grant(raw: object, *, observed_on: date) -> dict:
+    """A Developer Program grant documents an offer, never a billing balance."""
+    if (not isinstance(raw, dict)
+            or raw.keys() != {"month", "monthly_usd", "expires_on", "billing_available", "applied"}
+            or raw["month"] != observed_on.isoformat()[:7]
+            or type(raw["monthly_usd"]) is not int or raw["monthly_usd"] not in {40, 100}
+            or type(raw["billing_available"]) is not bool or type(raw["applied"]) is not bool
+            or (raw["applied"] and not raw["billing_available"])
+            or not isinstance(raw["expires_on"], str)):
+        raise ValueError("Invalid monthly grant")
+    expires = date.fromisoformat(raw["expires_on"])
+    if (expires.isoformat() != raw["expires_on"] or expires < observed_on
+            or (expires - observed_on).days > 370):
+        raise ValueError("Invalid grant expiry")
+    return raw

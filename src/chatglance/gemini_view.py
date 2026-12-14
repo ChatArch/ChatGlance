@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from html import escape
 
-from .gemini import validate_quota
+from .gemini import validate_grant, validate_quota
 from .timestamps import parse_observation_time
 
 
@@ -131,5 +131,75 @@ def render_gemini(resource: dict, *, now: datetime) -> str:
       <a href="https://aistudio.google.com/rate-limit?timeRange=last-1-day" target="_blank" rel="noopener noreferrer">Google AI Studio ↗</a>
     </div>
     {warning}{_models(rows) if rows else ""}{footer}
+  </div>
+</article>"""
+
+
+def render_ultra(resource: dict, *, now: datetime) -> str:
+    """Show one dated offer, without inferring a credit balance or billed usage."""
+    status = resource.get("status")
+    messages = {
+        "pending": "等待首次核验",
+        "auth_required": "请登录 Google Developer Program",
+        "account_mismatch": "开发者账号与绑定不符",
+        "invalid_data": "无法核验本期权益",
+        "overdue": "超过 36 小时未更新",
+        "network_error": "网络异常",
+        "timeout": "采集超时",
+        "browser_error": "浏览器采集失败",
+        "outdated": "等待核验新一期赠金",
+    }
+    if not isinstance(status, str) or status not in ("ok", *messages):
+        status = "invalid_data"
+    observed = _time(resource.get("last_successful_at"), now)
+    checked = _time(resource.get("checked_at"), now)
+    grant = None
+    if status not in {"pending", "account_mismatch", "invalid_data", "outdated"}:
+        try:
+            if resource.get("grant") is not None or status == "ok":
+                if not observed or not checked or observed > checked or (status == "ok" and observed != checked):
+                    raise ValueError("Invalid grant observation")
+                grant = validate_grant(resource.get("grant"), observed_on=observed.date())
+                today = now.astimezone(_BEIJING).date().isoformat()
+                if grant["month"] != today[:7] or grant["expires_on"] < today:
+                    grant, status = None, "outdated"
+                elif status == "ok" and now - observed > timedelta(hours=36):
+                    status = "overdue"
+        except ValueError:
+            status = "invalid_data"
+
+    body = ""
+    badge = "待核验"
+    if grant:
+        applied = grant["applied"]
+        badge = "已应用" if applied else "未应用"
+        if status == "ok":
+            status = "applied" if applied else "unapplied"
+        else:
+            badge = "上次" + badge
+        reason = "已应用至结算账号" if applied else (
+            "待选择结算账号" if grant["billing_available"] else "无可用结算账号")
+        mode = "浏览器同步" if resource.get("browser") is True else "人工核验"
+        body = (
+            f'<p style="margin:8px 0;font-size:16px">每月 <strong style="font-size:24px">'
+            f'${grant["monthly_usd"]}</strong> <span class="limit-muted">USD</span></p>'
+            f'<p>{grant["month"]} 期 · {grant["expires_on"]} 到期</p>'
+            f'<p>{reason} · 余额未知</p>'
+            '<p class="limit-muted">赠金优先抵扣，用尽后可能产生自付费用。</p>'
+            f'<p class="limit-muted">{mode} · 观测时间 {observed:%Y-%m-%d %H:%M}（北京时间）</p>'
+        )
+    warning = (f'<p class="credit-warning" role="status">{messages[status]}</p>'
+               if status in messages else "")
+    return f"""
+<article id="gemini-ultra-credit" data-sync="{status}" class="codex-account-card site-style-card resource-card credit-card">
+  <div class="codex-account-card-body">
+    <div class="codex-account-card-head" style="flex-wrap:wrap">
+      <h3>Gemini Ultra 开发者赠金</h3><span class="account-plan-tag">{badge}</span>
+    </div>
+    {warning}{body}
+    <div class="credit-links">
+      <a href="https://me.developers.google.com/benefits" target="_blank" rel="noopener noreferrer">开发者福利 ↗</a>
+      <a href="https://aistudio.google.com/docs/billing#buy-credits" target="_blank" rel="noopener noreferrer">抵扣规则 ↗</a>
+    </div>
   </div>
 </article>"""
