@@ -14,7 +14,7 @@
       
       
       
-        <link rel="next" href="quickstart/">
+        <link rel="next" href="workbench/">
       
       
         
@@ -291,6 +291,33 @@
   
   
     <li class="md-nav__item">
+      <a href="workbench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    个人工作台
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="quickstart/" class="md-nav__link">
         
   
@@ -485,7 +512,7 @@
 
 
 <h1 id="chatglance">ChatGlance：从场景开始</h1>
-<p>ChatGlance 是 Glance 仪表盘的<strong>配置生成与运维工具</strong>，不是网站后端。它生成项目、服务器、网站服务和订阅页面，供现有 Glance 实例读取。选择你要完成的工作，而不是从整棵命令树开始：</p>
+<p>主站可选择带 ChatLogin 的 <a href="workbench/">Python 个人工作台</a>，自定义页面、查看订阅与只读 Server。也可使用 Go Glance 仪表盘，由 ChatGlance 生成项目、服务器、站点与订阅页面。</p>
 <div class="grid cards">
 <ul>
 <li>
@@ -511,7 +538,7 @@
 </ul>
 </div>
 <div class="admonition warning">
-<p class="admonition-title">依赖的 Glance 能力</p>
+<p class="admonition-title">Go 部署所需的 Glance 能力</p>
 <p>官方 Glance v0.8.5 <strong>没有</strong>这里所需的 <code>public</code> 页面和 <code>authenticated-columns</code> 服务端会话选择。使用单独审查的 ChatArch/glance 维护版二进制、显式归档 SHA256 与精确 <code>--version</code>（优先 0.2.0，不依赖新 Go 特性时可用维护版 0.1.0）；不能假设发布页一定有校验文件。安装 Python 包不会自动替换运行中的 Go 服务；切换前验证配置、匿名访问、登录和登出。</p>
 </div>
 <p>按 <a href="quickstart/">快速开始</a> 选择操作路径；服务部署和回滚边界见 <a href="operations/">刷新与运行</a>。</p>

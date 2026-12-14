@@ -283,6 +283,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../workbench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    个人工作台
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../quickstart/" class="md-nav__link">
         
   
@@ -726,7 +753,8 @@
 chatglance<span class="w"> </span>refresh<span class="w"> </span>sites<span class="w"> </span>--no-restart
 chatglance<span class="w"> </span>refresh<span class="w"> </span>--json-output<span class="w"> </span>--no-restart
 </code></pre></div>
-<p><code>refresh</code> 只对已有 Glance 配置中的受管页面采集并发布快照，按页返回成功/部分失败。候选先用指定 Glance binary 的 <code>config:validate</code> 校验，再备份并替换；失败页保留旧文件，运行中使用共享非阻塞锁。<code>--no-restart</code> 保留运行进程不变。上例只是<strong>示意</strong>：缺 runtime、凭据或校验程序时命令会失败，绝不自动构建环境。</p>
+<p><a href="../workbench/">个人工作台</a> 按 <code>refresh_pages</code> 或命令行参数刷新并读取主站快照，无需 Go 校验或重启。账户采集和 XMRth 的只读来源配置见工作台说明。</p>
+<p>在 Go 部署中，<code>refresh</code> 只对已有 Glance 配置中的受管页面采集并发布快照，按页返回成功/部分失败。候选先用指定 Glance binary 的 <code>config:validate</code> 校验，再备份并替换；失败页保留旧文件，运行中使用共享非阻塞锁。<code>--no-restart</code> 保留运行进程不变。上例只是<strong>示意</strong>：缺 runtime、凭据或校验程序时命令会失败，绝不自动构建环境。</p>
 <p>每次原生、计划或浏览器刷新都有同一个 <code>run_id</code>，安全流水位于 runtime
 的 <code>private/refresh-history</code>。用 <code>chatglance runtime history list</code> / <code>show
 RUN_ID</code> 只读检查；<code>history prune</code> 默认预览，只有 <code>--apply</code> 才删除确认归属

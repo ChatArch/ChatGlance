@@ -281,6 +281,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../workbench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal workbench
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../quickstart/" class="md-nav__link">
         
   
@@ -706,15 +733,16 @@
 
 
 <h1 id="self-contained-managed-deployment">Self-contained managed deployment</h1>
+<p>This page covers Go Glance deployments and read-only named instances. For the main Python service, see the <a href="../workbench/">personal workbench</a>.</p>
 <h2 id="five-layers-and-compatibility">Five layers and compatibility</h2>
 <ol>
 <li>Git-tracked source owns public templates, Python APIs and documentation.</li>
-<li>The installed <strong>ChatGlance 0.5.1</strong> wheel owns all executable business logic. No unit points at a checkout.</li>
+<li>The installed <strong>ChatGlance 0.5.5</strong> wheel owns all executable business logic. No unit points at a checkout.</li>
 <li>A separately maintained <strong>ChatArch/glance chatarch-v0.2.1</strong> binary owns web/login/session handling. The maintained 0.1.0 fork is compatible when no new Go feature is needed; unmodified upstream is not an interchangeable login backend.</li>
 <li>Typed ChatEnv owns credentials; its <code>glance/</code> runtime owns private configuration, inventories, generated snapshots and verified binaries.</li>
 <li>Optional Linux user-systemd units are thin installed-package entrypoints; nginx is separately operator-managed.</li>
 </ol>
-<p>The native project overview refresh icon requires <code>header-controls-url</code> support from the maintained Go <code>chatarch-v0.2.1</code> or newer. Older binaries cannot display this entry. Python and Go versions are independent: deploy the verified Go binary before regenerating pages.</p>
+<p>The multi-owner project toolbar embeds the existing same-origin refresh icon for authenticated users with controls enabled. For single-owner layouts, the native project overview refresh icon requires <code>header-controls-url</code> support from the maintained Go <code>chatarch-v0.2.1</code> or newer. Older binaries cannot display this entry. Python and Go versions are independent: deploy the verified Go binary before regenerating pages.</p>
 <p>The full managed installer remains Linux user-systemd by default. macOS does not reuse the Linux ownership manifest: an operator may supply thin LaunchAgents invoking installed native <code>chatglance refresh</code> / <code>runtime maintain</code> entrypoints with explicit pages and scheduled policy. The Mac web job uses the canonical <code>chatarch-glance.service</code> label and matching <code>~/Library/LaunchAgents/chatarch-glance.service.plist</code>, whose <code>ProgramArguments</code> must invoke the installed Python <code>-m chatglance.cli runtime serve --runtime-home &lt;reviewed absolute path&gt;</code>. On changed content, the package checks this plist and runtime, waits boundedly for bootout before bootstrapping only that job, and requires a stable new launchd PID plus bounded guest-home readiness at the configured web host/port before recording success. A failed bootstrap/readiness check attempts bounded recovery of the same job and still reports the initial failure. No raw signals, generic service manager, or LaunchAgent installation is added. Rendering/init does not require systemd. No automatic release, production migration, service activation, SSH discovery or account redemption occurs on installation. This guide describes operator-authorized actions, not a completed production cutover.</p>
 <p>Version 0.5.1 can also render separate <code>chatarch-glance.&lt;name&gt;.service</code> web and <code>chatarch-glance.&lt;name&gt;.refresh</code> launchd templates for a read-only instance. The private instance manifest binds its label, runtime, interpreter and exact native <code>runtime serve</code> arguments. A changed page restarts only that instance's web job after the same owner/mode/PID/readiness/recovery checks. The main label remains <code>chatarch-glance.service</code>. Rendering is for review only; the CLI does not install LaunchAgents. The Linux managed installer continues to serve the legacy main runtime.</p>
 <h2 id="named-read-only-instances">Named read-only instances</h2>
