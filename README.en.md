@@ -31,6 +31,7 @@ chatglance --tree
 Configure ChatEnv, `config/workbench.json` and allowed origins using the [workbench guide](docs/site/workbench.en.md). Run `chatglance runtime check`, then start the site with `chatglance runtime serve`. The workbench reads snapshots directly and picks up refreshed data without a restart.
 
 - Filter projects by GitHub organization and read site health from remote Gatus. Server reuses the existing server snapshot and provides read-only access to resources, tasks and logs.
+- Show per-model Gemini API free-tier peaks and limits over the past day via ChatBrowser. See [workbench setup](docs/site/workbench.en.md). ChatGlance needs no Gemini API key.
 - The signed-in main subscriptions page can show Azure for Students and ChatGPT Pro API credits alongside XMRth traffic. The `chatclash-xmrth` source reads a summary and daily check-in receipt over SSH and flags readings older than 90 minutes. Login and check-in stay with the remote ChatClash job. See the [resource example](examples/resource-subscriptions.example.yml).
 
 ## Reset decisions and manual controls

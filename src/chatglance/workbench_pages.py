@@ -6,12 +6,12 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import xmrth
+from . import gemini, xmrth
 from .account_limits import _home_reset_calendar_html, render_account_limits_html
 from .page_modules import MODULES
 from .project_identity import repository_owner
 from .projects import _multi_owner_widget, load_inventory, project_public_inventory, repositories
-from .resource_subscriptions import CREDIT_TYPES, credit_snapshot, load_resource_config
+from .resource_subscriptions import CREDIT_TYPES, credit_snapshot, gemini_snapshot, load_resource_config
 from .sites import load_sites_data, render_sites_html
 from .urls import safe_external_url
 
@@ -38,7 +38,7 @@ def subscription_snapshot(root: Path) -> dict:
 
     data = _accounts(root)
     existing = [r for r in data.get("resources", []) if isinstance(r, dict)]
-    data["resources"] = [r for r in existing if r.get("type") not in (xmrth.TYPE, *CREDIT_TYPES)]
+    data["resources"] = [r for r in existing if r.get("type") not in (xmrth.TYPE, gemini.TYPE, *CREDIT_TYPES)]
     config = root / "config/resource-subscriptions.yml"
     try:
         if (config.is_symlink() or config.parent.is_symlink() or not config.is_file()
@@ -57,6 +57,8 @@ def subscription_snapshot(root: Path) -> dict:
             row = xmrth.visible(source, previous, now)
             if row:
                 data["resources"].append(row)
+        elif source["type"] == gemini.TYPE:
+            data["resources"].append(gemini_snapshot(root / "private", now=now))
         elif source["type"] in CREDIT_TYPES:
             data["resources"].append(credit_snapshot(source, root / "private", now.isoformat(), previous))
     return data

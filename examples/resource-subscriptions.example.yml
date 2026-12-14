@@ -25,3 +25,8 @@ sources:
     type: chatclash-xmrth
     enabled: false
     ssh_host: quota.example
+
+  # Project-level AI Studio free-tier limits. Requires ChatBrowser on the same host.
+  - id: free
+    type: gemini-api-free
+    enabled: false

@@ -45,6 +45,12 @@ Sign in and create a page at `/p/<slug>`. Edit the page to arrange widgets, note
 
 Enable `azure-student-credit` or `openai-api-credit` under `sources` in the main runtime's `config/resource-subscriptions.yml`. Match each `id` to ChatBrowser. A separately configured daily ChatBrowser job writes `private/<type>/<id>.browser.json`. Azure for Students also accepts a dated manual balance in `private/azure-student-credit/<id>.json`. The workbench preserves the provider's balance date, displays recent changes and collection failures, and flags browser readings older than 36 hours.
 
+## Gemini API free tier
+
+Bind a free project in ChatBrowser on the main workbench host. Allow access to Google AI Studio and sync once. Verify that `private/gemini-api-free/free.browser.json` exists. Append `- {id: free, type: gemini-api-free, enabled: true}` to `sources` in `config/resource-subscriptions.yml`. Omit keys, project IDs and account details. Open the signed-in subscriptions page to read the local observation. Use `enabled: false` to remove the card.
+
+[AI Studio](https://aistudio.google.com/rate-limit?timeRange=last-1-day) reports peaks over the past day against each model’s project-wide limits for requests per minute (RPM), input tokens per minute (TPM) and requests per day (RPD). Daily limits reset at midnight Pacific time. Peaks cannot establish today’s remaining allowance. The card lists models with a free allowance, distinguishes missing and unlimited values, flags readings older than 36 hours and hides old data on a project mismatch or tier change.
+
 ## XMRth daily check-in and traffic
 
 This card appears only on the signed-in main workbench's `account-limits` page. A daily ChatClash job on the remote host handles check-in. ChatGlance reads the plan, expiration, relay and direct traffic, reset date and check-in receipt during refresh. It never logs in, checks in or writes the session.

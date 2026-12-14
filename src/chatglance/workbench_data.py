@@ -56,12 +56,13 @@ def _project(directory: Path, key: str, private: bool):
                     rows=[dict(name=r.get("title") or r["name"], url=safe_external_url(r.get("public_url")))
                           for r in rows[:8]])
     if key == "account-limits":
-        from . import xmrth
+        from . import gemini, xmrth
         from .resource_subscriptions import AZURE_TYPE, OPENAI_TYPE, SOURCE_TYPE
         from .workbench_pages import subscription_snapshot
 
         labels = {SOURCE_TYPE: "阿里云公网共享流量", AZURE_TYPE: "Azure for Students",
-                  OPENAI_TYPE: "ChatGPT Pro API 赠金", xmrth.TYPE: "XMRth"}
+                  OPENAI_TYPE: "ChatGPT Pro API 赠金", xmrth.TYPE: "XMRth",
+                  gemini.TYPE: "Gemini API 免费额度"}
         data = subscription_snapshot(directory.parent)
         names = (labels.get(row.get("type"), row.get("title")) for row in data["resources"])
         rows = data["codex"]

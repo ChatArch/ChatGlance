@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Display Google AI Studio free-tier rate limits in the signed-in main workbench. Read a daily ChatBrowser observation of peak requests and input tokens per model. Hide cached values if the project or tier changes. No API key is needed in ChatGlance.
+
 ## 0.5.5 - 2026-12-15
 
 - Add an opt-in personal workbench for the main runtime. ChatLogin isolates sessions by origin. Guests see public projects and bookmarks. Signed-in users can arrange pages and widgets, save notes and links, view the reset calendar and manage subscription controls.

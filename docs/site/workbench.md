@@ -45,6 +45,12 @@ chatglance --tree
 
 在主站 `config/resource-subscriptions.yml` 的 `sources` 中启用 `azure-student-credit` 或 `openai-api-credit`，为每个来源指定与 ChatBrowser 一致的 `id`。单独配置的 ChatBrowser 每天将结果写入 `private/<type>/<id>.browser.json`。Azure for Students 也支持有日期的手工余额 `private/azure-student-credit/<id>.json`。工作台保留供应商余额日期，显示最近变化和采集错误。浏览器读数超过 36 小时未成功更新时标记为过期。
 
+## Gemini API 免费额度
+
+在主工作台的 ChatBrowser 中绑定免费项目，授权访问 Google AI Studio，并同步一次。确认 `private/gemini-api-free/free.browser.json` 已生成。在主站 `config/resource-subscriptions.yml` 的 `sources` 列表追加 `- {id: free, type: gemini-api-free, enabled: true}`。无需填写密钥、项目 ID 或账号。登录后打开订阅页即可查看。页面只读本地快照，设置 `enabled: false` 可移除卡片。
+
+[AI Studio 限额页](https://aistudio.google.com/rate-limit?timeRange=last-1-day) 展示各模型过去 1 天的峰值与上限，按项目共享。RPM 是每分钟请求数，TPM 是每分钟输入 Token 数，RPD 是每日请求数。每日限额在太平洋时间午夜重置。峰值无法用于计算今天的剩余额度。卡片仅显示有免费额度的模型，区分缺失值和不限量。超过 36 小时提示过期，项目不匹配或退出免费层时隐藏旧数据。
+
 ## XMRth 每日签到与流量
 
 仅主工作台登录后的 `account-limits` 页面显示此卡片。签到由远端 ChatClash 的每日任务完成。ChatGlance 在刷新时只读查询套餐、到期日、中继与专线流量、重置日期及签到回执。它不会登录、签到或改写会话。
