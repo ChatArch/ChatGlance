@@ -38,7 +38,7 @@ chatglance
 ├── refresh [PAGES...] [--runtime-home RUNTIME-HOME] [--glance-bin GLANCE-BIN] [--service-name SERVICE-NAME] [--no-restart] [--scheduled] [--profiles PROFILES] [--actual-cli-tree] [--allow-offline-regression] [--projects-owner PROJECTS-OWNER] [--project-workers PROJECT-WORKERS] [--uvx-bin UVX-BIN] [--cli-tree-timeout CLI-TREE-TIMEOUT] [--server-inventory SERVER-INVENTORY] [--sites-inventory SITES-INVENTORY] [--gatus-db GATUS-DB] [--account-timeout ACCOUNT-TIMEOUT] [--reset-timeout RESET-TIMEOUT] [--no-public-reset] [--reset-base-url RESET-BASE-URL] [--json-output]  # Refresh configured pages natively; manual mode never redeems reset cards.
 ├── runtime  # Maintain a durable Glance service runtime.
 │   ├── adopt [--runtime-home RUNTIME-HOME] [--public-origin PUBLIC-ORIGIN] [--control-port CONTROL-PORT] [--replace-provider] [--apply]  # Import existing login accounts into typed ChatEnv without losing pages.
-│   ├── check [--runtime-home RUNTIME-HOME] [--live]  # Validate Go config and report installed-code, binary and owned-file evidence.
+│   ├── check [--runtime-home RUNTIME-HOME] [--live]  # Validate the selected web runtime and report deployment evidence.
 │   ├── controls [--runtime-home RUNTIME-HOME] [--host HOST]  # Run explicitly provisioned authenticated controls.
 │   ├── history  # Inspect and prune package-owned refresh run history.
 │   │   ├── list [--runtime-home RUNTIME-HOME] [--limit LIMIT]  # List newest refresh runs without changing journal state.
@@ -63,7 +63,7 @@ chatglance
 │   ├── render-systemd [--runtime-home RUNTIME-HOME] [--chatglance-bin CHATGLANCE-BIN] [--service-name SERVICE-NAME] [--maintenance-service-name MAINTENANCE-SERVICE-NAME] [--timer-name TIMER-NAME] [--interval INTERVAL] [--output-dir OUTPUT-DIR]  # Print user units or write them to an output directory.
 │   ├── restart [--runtime-home RUNTIME-HOME] [--unit UNITS] [--apply]  # Plan or restart only manifest-owned runtime entries.
 │   ├── rollback [--runtime-home RUNTIME-HOME] [--backup BACKUP] [--apply]  # Plan or restore unchanged managed files from a private backup.
-│   ├── serve [--runtime-home RUNTIME-HOME]  # Start installed Go binary with typed ChatEnv secrets in child env.
+│   ├── serve [--runtime-home RUNTIME-HOME]  # Start the configured workbench or legacy Glance server.
 │   ├── start [--runtime-home RUNTIME-HOME] [--apply] [--service-name SERVICE-NAME] [--timer-name TIMER-NAME] [--timer]  # Start the current Glance page through systemd user units.
 │   ├── status [--runtime-home RUNTIME-HOME] [--live] [--validate] [--service-name SERVICE-NAME] [--timer-name TIMER-NAME]  # Show safe systemd user status for the Glance service and timer.
 │   ├── stop [--runtime-home RUNTIME-HOME] [--unit UNITS] [--apply]  # Plan or stop only manifest-owned runtime entries.
@@ -79,7 +79,6 @@ chatglance
     ├── export-covers [--data DATA-PATH] [--output-dir OUTPUT-DIR] [--public-base-url PUBLIC-BASE-URL] [--updated-data UPDATED-DATA]  # Write SVG covers and an optional updated inventory JSON.
     ├── render-page [--data DATA-PATH] [--output OUTPUT-PATH] [--page-name PAGE-NAME] [--page-slug PAGE-SLUG] [--widget-title WIDGET-TITLE]  # Write the `网站服务` page YAML from site-services JSON.
     └── update-config [--data DATA-PATH] [--config CONFIG-PATH] [--output OUTPUT-PATH] [--page-name PAGE-NAME] [--page-slug PAGE-SLUG] [--widget-title WIDGET-TITLE]  # Write a config copy with the generated website-services page replaced.
-
 ```
 
 ## 简洁树
@@ -118,7 +117,7 @@ chatglance
 ├── refresh  # Refresh configured pages natively; manual mode never redeems reset cards.
 ├── runtime  # Maintain a durable Glance service runtime.
 │   ├── adopt  # Import existing login accounts into typed ChatEnv without losing pages.
-│   ├── check  # Validate Go config and report installed-code, binary and owned-file evidence.
+│   ├── check  # Validate the selected web runtime and report deployment evidence.
 │   ├── controls  # Run explicitly provisioned authenticated controls.
 │   ├── history  # Inspect and prune package-owned refresh run history.
 │   │   ├── list  # List newest refresh runs without changing journal state.
@@ -143,7 +142,7 @@ chatglance
 │   ├── render-systemd  # Print user units or write them to an output directory.
 │   ├── restart  # Plan or restart only manifest-owned runtime entries.
 │   ├── rollback  # Plan or restore unchanged managed files from a private backup.
-│   ├── serve  # Start installed Go binary with typed ChatEnv secrets in child env.
+│   ├── serve  # Start the configured workbench or legacy Glance server.
 │   ├── start  # Start the current Glance page through systemd user units.
 │   ├── status  # Show safe systemd user status for the Glance service and timer.
 │   ├── stop  # Plan or stop only manifest-owned runtime entries.
@@ -159,7 +158,6 @@ chatglance
     ├── export-covers  # Write SVG covers and an optional updated inventory JSON.
     ├── render-page  # Write the `网站服务` page YAML from site-services JSON.
     └── update-config  # Write a config copy with the generated website-services page replaced.
-
 ```
 
 ## 边界

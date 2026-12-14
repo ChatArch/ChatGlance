@@ -458,3 +458,68 @@ def test_browser_control_explicitly_publishes_reviewed_offline_state(tmp_path: P
     assert current["cpu"]["usage_percent"] == 41.0
     assert "历史数据" in (root / "data/server-page.yml").read_text()
     assert app.status("servers")["state"] == "partial"
+
+
+def test_snapshot_only_withdraws_page_and_keeps_scheduled_offline_history(tmp_path, monkeypatch):
+    from chatglance import page_control
+
+    root = _refresh_runtime(tmp_path)
+    path = root / "config/glance.yml"
+    config = yaml.safe_load(path.read_text())
+    other = {"name": "Other", "slug": "other", "columns": []}
+    config["pages"].insert(0, other)
+    path.write_text(yaml.safe_dump(config))
+    (root / "config/server-inventory.yml").write_text(yaml.safe_dump({
+        **inventory(), "page": {"publish": False},
+    }))
+    observations = iter([
+        snapshot(success("2026-10-05T08:00:00+00:00")),
+        snapshot(failed("2026-10-05T09:00:00+00:00")),
+    ])
+    monkeypatch.setattr(servers, "collect_server_status", lambda *a, **kw: next(observations))
+    monkeypatch.setattr(servers, "build_servers_page", lambda *a, **kw: pytest.fail("rendered disabled page"))
+    monkeypatch.setattr(refresh, "validate_glance_config", lambda *a: None)
+    restarts = []
+    monkeypatch.setattr(refresh, "_restart", lambda *a: restarts.append(a))
+    first = refresh.refresh_runtime(root, pages=["servers"], scheduled=True)
+    assert first["ok"] and first["restarted"]
+    assert yaml.safe_load(path.read_text()) == {"pages": [other]}
+    previous = last_good_path(root).read_bytes()
+
+    second = refresh.refresh_runtime(root, pages=["servers"], scheduled=True)
+    assert second["published"] and not second["restarted"] and len(restarts) == 1
+    assert last_good_path(root).read_bytes() == previous
+    row = json.loads((root / "data/server-status.json").read_text())["servers"][0]
+    assert row["data_state"] == "last-good" and row["status"] == "unreachable"
+    assert not (root / "data/server-page.yml").exists()
+    app = page_control.PageControlApp(root, "https://example.invalid")
+    for call in [
+        lambda: app.status("servers"),
+        lambda: app.start({"page": "servers", "csrf": "", "action": "refresh"}, "", ""),
+        lambda: page_control.publish_notes(root, "alpha.cube", "test", "0"),
+        lambda: page_control.save_note(root, "alpha.cube", "test", "0"),
+    ]:
+        with pytest.raises(page_control.PageControlError) as exc:
+            call()
+        assert exc.value.status == 404
+    assert yaml.safe_load(path.read_text()) == {"pages": [other]}
+    assert not (root / "private/server-notes.json").exists()
+
+
+def test_named_instance_preserves_selected_server_page(tmp_path, monkeypatch):
+    root = _refresh_runtime(tmp_path)
+    (root / "config/server-inventory.yml").write_text(yaml.safe_dump({
+        **inventory(), "page": {"publish": False},
+    }))
+    monkeypatch.setattr(servers, "collect_server_status",
+                        lambda *a, **kw: snapshot(success("2026-10-05T08:00:00+00:00")))
+    update = refresh._collect_page("servers", root, root, profiles=None, actual_cli_tree=False,
+                                   allow_offline_regression=True, instance=object())
+    assert not update.snapshot_only
+    assert update.page["columns"] and update.page["slug"] == "servers"
+
+
+def test_publish_requires_boolean():
+    assert servers.publish_server_page({})
+    with pytest.raises(ValueError, match="publish"):
+        servers.publish_server_page({"page": {"publish": "false"}})

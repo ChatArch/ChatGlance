@@ -1,6 +1,6 @@
 # 架构与能力边界
 
-ChatGlance 是 Python 包与 CLI，Glance 是读取 YAML 并处理认证/页面/API 的 Go 服务。两者不共享 Python 会话，也不增加第二个公开站点。
+ChatGlance 在主站按 `config/workbench.json` 选择运行方式。[个人工作台](workbench.md) 在 Python 进程中使用 ChatLogin，按权限读取和展示快照。以下流程适用于使用 YAML 的 Go Glance 服务，由 Go 处理认证、页面与 API。
 
 ```text
 审核后的清单 / 运行时快照

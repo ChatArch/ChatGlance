@@ -1,6 +1,6 @@
 # Architecture and capability boundaries
 
-ChatGlance is a Python package and CLI. Glance is the Go server that reads YAML and handles authentication, pages, and APIs. There is no separate Python session or second public site.
+The main runtime selects its web host through `config/workbench.json`. The [personal workbench](workbench.en.md) uses ChatLogin and serves snapshots by access level in Python. The diagram below covers Go Glance deployments, where the Go service reads YAML and handles authentication, pages and APIs.
 
 ```text
 Reviewed inventory / runtime snapshots

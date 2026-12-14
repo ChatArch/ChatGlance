@@ -20,6 +20,7 @@ import yaml
 
 from .glance_config import load_yaml, patch_server_stats_mountpoints, replace_projects_page, write_yaml
 from .projects import PAGE_NAME, load_inventory
+from .workbench_mode import check_workbench_storage, validate_workbench_artifacts, workbench_enabled
 
 
 @dataclass(frozen=True)
@@ -239,6 +240,33 @@ def validate_glance_config(glance_bin: str | Path, config_path: str | Path) -> N
     )
 
 
+def _maintain_workbench(root: Path, data_path: Path, page_name: str) -> MaintainResult:
+    """Refresh the compatibility page locally. Caller holds the shared refresh lock."""
+    from .page_modules import MODULES
+    from .projects import build_projects_page
+    from .refresh import RefreshError, _publish
+
+    check_workbench_storage(root)
+    output = root / "data" / MODULES["projects"].page_file
+    if data_path.absolute() != root / "data" / MODULES["projects"].snapshot or data_path.is_symlink():
+        raise RefreshError("workbench maintenance requires its runtime project snapshot")
+    try:
+        inventory = load_inventory(data_path)
+        page = build_projects_page(inventory, page_name=page_name)
+        validate_workbench_artifacts("projects", inventory, page)
+        text = yaml.safe_dump(page, allow_unicode=True, sort_keys=False)
+    except (OSError, ValueError, TypeError, yaml.YAMLError) as exc:
+        raise RefreshError("workbench project snapshot validation failed") from exc
+    staging = root / "staging"
+    staging.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="maintain-", dir=staging) as temporary:
+        if not workbench_enabled(root):
+            raise RefreshError("runtime mode changed during maintenance")
+        backup = _publish(root, Path(temporary), {output: text}, workbench=True)
+    return MaintainResult(output_path=output, changed=backup is not None,
+                          backup_path=Path(backup) if backup else None, validated=True, restarted=False)
+
+
 def maintain_config(
     *,
     config_path: str | Path,
@@ -257,6 +285,9 @@ def maintain_config(
     backup is created when `backup_dir` is provided, the candidate is validated
     before replacing the live file, and an optional systemd user service restart
     runs only when the rendered config actually changed.
+
+    An enabled workbench only rebuilds the project page from the local snapshot.
+    It never rewrites the legacy config or restarts the web service.
     """
 
     source = Path(config_path)
@@ -265,6 +296,10 @@ def maintain_config(
     if effective_root is not None and load_instance(effective_root, required=False):
         raise ValueError("runtime maintain is unavailable for read-only instances")
     output = Path(output_path) if output_path is not None else source
+    if effective_root is not None and workbench_enabled(effective_root):
+        if output != source:
+            raise ValueError("workbench maintenance does not export a Glance config")
+        return _maintain_workbench(Path(effective_root).expanduser().absolute(), Path(data_path), page_name)
     config = load_yaml(source)
     inventory = load_inventory(data_path)
     updated = build_maintained_config(config, inventory, page_name=page_name, mountpoints=mountpoints)
@@ -300,6 +335,9 @@ def maintain_config(
     restarted = False
 
     if changed:
+        if effective_root is not None and workbench_enabled(effective_root):
+            tmp.unlink(missing_ok=True)
+            raise ValueError("runtime mode changed during maintenance")
         if output.exists() and backup_dir is not None:
             backup_root = Path(backup_dir)
             backup_root.mkdir(parents=True, exist_ok=True)

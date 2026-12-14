@@ -6,3 +6,22 @@ sources:
     type: aliyun-shared-traffic
     enabled: true
     profile: example
+
+  # ChatBrowser writes private/<type>/<id>.browser.json under the main runtime.
+  # Azure also accepts a manual private/azure-student-credit/students.json.
+  - id: students
+    type: azure-student-credit
+    enabled: false
+
+  # Optional monthly_usd is a plan reference only. Set it to your own amount.
+  - id: pro
+    type: openai-api-credit
+    enabled: false
+    # monthly_usd: "100.00"
+
+  # Optional read-only bridge to a host with the ChatClash session.
+  # Main signed-in workbench only. See docs/workbench.md for setup.
+  - id: xmrth
+    type: chatclash-xmrth
+    enabled: false
+    ssh_host: quota.example

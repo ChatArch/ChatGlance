@@ -29,6 +29,17 @@
 
 默认项目刷新只查询元数据，不安装项目包。仅对相同发行版本、包名和命令入口复用已有 CLI 树证据；版本变化后不借用旧树。需要重新核验发行包时显式使用 `--actual-cli-tree`，该选项会通过既有 uvx 采集流程运行发行包 CLI。
 
+## 仅采集服务器快照
+
+如果已有独立监控页面，在主站 `config/server-inventory.yml` 中将现有 `page` 下的 `publish` 设为 YAML 布尔值 `false`，保留原有的名称、slug 和清单。缺省为 `true`，不影响命名实例。
+
+```yaml
+page:
+  publish: false
+```
+
+运行 `chatglance refresh servers`。首次成功发布会移除主站已有的服务器页，后续刷新不会重新添加该页，也不再生成页面 YAML。原手动刷新和备注入口不可用。采集仍更新 `data/server-status.json` 与 `private/server-last-good.json`，仅快照变化时不重启 Web。无参数刷新只发现现有页面，请在定时命令中显式保留 `servers`。如需恢复页面，将开关改为 `true` 后再次执行上述命令。
+
 ## 失败、缓存与服务生命周期
 
 - 与定时刷新及 `runtime maintain` 共用非阻塞锁 `logs/refresh-live-pages.lock`；已有刷新在执行时明确报错，不启动第二个发布者。

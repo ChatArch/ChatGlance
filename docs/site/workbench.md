@@ -1,0 +1,68 @@
+# 个人工作台
+
+主站可直接用 Python 提供工作台，读取现有快照，按登录状态显示页面。访客只能看到公开项目和公开书签。未启用工作台的主站与独立实例继续使用 [Go 部署流程](deployment.md)。
+
+## 安装和启用
+
+在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 `ChatGlance[web]` 并从 `modules` 移除 `server`。
+
+```bash
+python -m pip install 'ChatGlance[web,server]==0.5.5'
+chatglance --version
+chatglance --tree
+```
+
+主站目录是 `$CHATARCH_HOME/glance`，默认 `~/.chatarch/glance`。把以下配置写入该目录下的 `config/workbench.json`，按实际情况修改域名、书签和模块。只把已配置采集的页面列入 `refresh_pages`。
+
+```json
+{
+  "enabled": true,
+  "host": "127.0.0.1",
+  "origins": ["https://glance.example.org"],
+  "modules": ["server", "projects", "sites", "account-limits"],
+  "refresh_pages": ["servers", "projects", "sites", "account-limits"],
+  "uptime_origin": "https://uptime.example.org",
+  "public_bookmarks": [{"title": "公开项目", "url": "/projects"}],
+  "bookmarks": [{"title": "文档", "url": "https://docs.example.org/"}]
+}
+```
+
+1. 在 ChatEnv 的 ChatGlance 活动配置中设置 `CHATGLANCE_LOGIN_ACCOUNTS`，仅保留一个带 bcrypt 密码哈希的管理员。配置 Web 端口、控制端监听地址和公共来源。凭据保存在 ChatEnv。
+2. `host` 仅使用回环或私有 IPv4。反向代理向 Web 与控制端传递可信 Host，与 `origins` 中的 HTTPS 来源匹配。将 `/_chatglance/reset-policy/` 转发到独立控制服务根路径。每个来源有独立的主机 Cookie、会话范围、Origin 与 CSRF 校验。
+3. 运行 `chatglance runtime check` 检查主站，分别通过现有启动项运行 `chatglance runtime serve` 和 `chatglance runtime controls`。上线后运行 `chatglance runtime check --live`，逐个来源验证访客视图、登录、受限页面与退出。配置或密码更新后重启两个进程。修改密码会在重启后使旧会话失效。
+
+## 页面与快照
+
+登录后用“新建页面”创建 `/p/<slug>`，在“编辑页面”中排列组件、便签和 HTTPS 链接。隐藏导航项不会改变访问权限。并发保存冲突时返回 HTTP 409，重新加载后再编辑。升级时保留 `glance/private/layouts.sqlite3`，同一账号在不同入口共享布局。ChatLogin 会话存放在 ChatArch 主目录下的 `tokens/ChatGlance/workbench.sqlite3`。
+
+`modules` 决定工作台可用页面。`chatglance refresh` 无参数时使用 `refresh_pages`，显式页面参数优先。快照保存在主站 `data/` 下，刷新后无需重启。手动刷新不会用卡。主站用 `--scheduled` 运行时，启用的订阅可能按已有策略用卡。
+
+- **Server** 需要 `ChatServe>=0.2.2,<0.3`、`CHATSERVE_AUTH=glance` 和相同的管理员。ChatServe 自行管理主机清单、SSH 材料和任务记录。`/server/` 和 `/server/tasks` 仅供查询资源、任务和日志，写操作留在独立站。两端共用 `glance/data/server-status.json`，只需一套采集任务。在 `config/server-inventory.yml` 设置 `page.publish: false` 可只采集快照，保留离线历史。采集项仍写 `servers`。
+- **项目** 支持 `chatglance refresh projects --projects-owner ChatArch,OmniCAS`。多组织工具栏可筛选组织，访客统计只计算公开仓库。探测已发布包的命令仅限第一个组织。
+- **站点** 的可选 `uptime_origin` 指向工作台能访问的 Gatus HTTPS 根地址。只读取默认组前 100 项的名称、成功状态、时间与 HTTP 状态码。未登记站点显示未知，采集失败保留原快照。显式数据库参数优先。
+
+## 订阅与浏览器额度
+
+在主站 `config/resource-subscriptions.yml` 的 `sources` 中启用 `azure-student-credit` 或 `openai-api-credit`，为每个来源指定与 ChatBrowser 一致的 `id`。单独配置的 ChatBrowser 每天将结果写入 `private/<type>/<id>.browser.json`。Azure for Students 也支持有日期的手工余额 `private/azure-student-credit/<id>.json`。工作台保留供应商余额日期，显示最近变化和采集错误。浏览器读数超过 36 小时未成功更新时标记为过期。
+
+## XMRth 每日签到与流量
+
+仅主工作台登录后的 `account-limits` 页面显示此卡片。签到由远端 ChatClash 的每日任务完成。ChatGlance 在刷新时只读查询套餐、到期日、中继与专线流量、重置日期及签到回执。它不会登录、签到或改写会话。
+
+1. 在持有 `xmrth` 会话的主机安装 ChatClash 0.1.12，使用 `~/.chatarch/venvs/chatclash-checkin/bin/python`。确认本机代理指向回环地址的 7890 端口，已有每日任务把签到回执写入 `~/.chatarch/chatclash/checkin/xmrth/latest.json`。
+2. 将同版本 ChatGlance 的 `src/chatglance/xmrth.py` 原样安装到该主机的 `~/.chatarch/chatclash/checkin/xmrth/glance.py`。在主站刷新任务的系统账号下预先验证 SSH 主机密钥，并配置非交互式访问。凭据和订阅链接留在远端。
+3. 把以下来源加入主站 `config/resource-subscriptions.yml`。已有 `sources` 时只追加列表项，将 `quota.example` 换为已验证的 SSH 主机或别名。
+
+```yaml
+sources:
+  - id: xmrth
+    type: chatclash-xmrth
+    enabled: true
+    ssh_host: quota.example
+```
+
+运行 `chatglance refresh account-limits --no-restart` 验证，并确保日常刷新包含 `account-limits`。SSH 两端只接受白名单字段。成功读数超过 90 分钟即标记过期。采集失败时只保留同一来源、同一主机上次成功的数据并提示异常。无有效回执时显示签到未确认。设为 `enabled: false` 可移除此卡片。
+
+## 回退
+
+保留原 Go 模板、二进制、启动项、虚拟环境和反向代理配置。回退时停止工作台进程，恢复原配置、启动项和代理路由，再启动旧服务。天气、RSS 和版本流等旧站组件需另行安排。Linux `runtime install` 仍用于 Go 部署。

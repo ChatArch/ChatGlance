@@ -1,4 +1,4 @@
-"""Source, docs, and workflow contracts for the first bilingual docs site."""
+"""Release, documentation and workflow contracts."""
 
 from pathlib import Path
 import re
@@ -11,6 +11,8 @@ import yaml
 from click.testing import CliRunner
 
 from chatglance.cli import main
+from chatglance.resource_subscriptions import load_resource_config
+from chatglance.workbench_mode import workbench_config
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,11 +23,17 @@ URL = "https://arch.gh.wzhecnu.cn/ChatGlance/"
 def test_release_metadata_and_changelog():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
     assert project["urls"]["Documentation"] == URL
-    docs_deps = project["optional-dependencies"]["docs"]
+    assert project["requires-python"] == ">=3.10"
+    extras = project["optional-dependencies"]
+    assert "ChatServe>=0.2.2,<0.3" in extras["server"]
+    assert "chatlogin[web]>=0.2.2,<0.3" in extras["web"]
+    assert "httpx>=0.27,<1" in extras["dev"]
+    docs_deps = extras["docs"]
     for requirement in ("mkdocs>=1.6,<2", "mkdocs-material>=9.5,<10", "mkdocs-static-i18n>=1.2,<2", "mike>=2,<3"):
         assert requirement in docs_deps
     changelog = (ROOT / "CHANGELOG.md").read_text()
     assert changelog.startswith("# Changelog\n\n## Unreleased\n")
+    assert "## 0.5.5 - 2026-12-15\n" in changelog
     assert "## 0.2.0 - 2026-10-06\n" in changelog
     assert "## 0.1.20 - 2026-10-05\n" in changelog
     assert "## 0.1.19 - 2026-10-01\n" in changelog
@@ -53,7 +61,7 @@ def test_site_config_bilingual_and_matched_pages():
     assert any("emoji" in str(extension) for extension in config["markdown_extensions"])
     chinese = {page.name for page in SITE.glob("*.md") if not page.name.endswith(".en.md")}
     english = {page.name.removesuffix(".en.md") + ".md" for page in SITE.glob("*.en.md")}
-    assert chinese == english and {"index.md", "quickstart.md", "cli.md", "projects.md", "operations.md", "architecture.md"} <= chinese
+    assert chinese == english and {"index.md", "quickstart.md", "cli.md", "projects.md", "operations.md", "architecture.md", "workbench.md"} <= chinese
     for page in SITE.glob("*.md"):
         text = page.read_text(encoding="utf-8")
         assert not re.search(r"/home/[^\s`]+|__PRIVATE_HOST_SENTINEL__", text)
@@ -61,6 +69,24 @@ def test_site_config_bilingual_and_matched_pages():
         content = (SITE / page).read_text(encoding="utf-8")
         assert "ChatArch/glance" in content or page.startswith("index")
     assert not (SITE / "CNAME").exists()
+
+
+def test_bilingual_workbench_examples_load_without_credentials(tmp_path):
+    config = tmp_path / "config"
+    config.mkdir()
+    for filename in ("workbench.md", "workbench.en.md"):
+        doc = (SITE / filename).read_text(encoding="utf-8")
+        [settings] = re.findall(r"```json\n(.*?)\n```", doc, re.S)
+        (config / "workbench.json").write_text(settings, encoding="utf-8")
+        workbench = workbench_config(tmp_path)
+        assert workbench and "account-limits" in workbench["modules"]
+        assert "account-limits" in workbench["refresh_pages"]
+        [sources] = re.findall(r"```yaml\n(.*?)\n```", doc, re.S)
+        inventory = config / "resource-subscriptions.yml"
+        inventory.write_text(sources, encoding="utf-8")
+        assert load_resource_config(inventory) == [
+            {"id": "xmrth", "type": "chatclash-xmrth", "enabled": True, "ssh_host": "quota.example"}
+        ]
 
 
 def test_segmented_cli_pages_use_real_command_nodes():
@@ -77,7 +103,8 @@ def test_segmented_cli_pages_use_real_command_nodes():
 
 def test_docs_workflows_build_and_preserve_preview():
     ci = (ROOT / ".github/workflows/ci.yml").read_text()
-    assert ".[dev,docs,aliyun]" in ci and "mkdocs build --strict" in ci
+    assert ".[dev,docs,aliyun,web,server]" in ci and "mkdocs build --strict" in ci
+    assert ci.index("--force-reinstall --no-deps dist/*.whl") < ci.index("from chatserve.integration import")
     assert ci.index("python -m build") < ci.index("--force-reinstall --no-deps dist/*.whl") < ci.index("chatglance --version")
     preview = (ROOT / ".github/workflows/preview-docs.yml").read_text()
     deploy = (ROOT / ".github/workflows/deploy-docs.yml").read_text()

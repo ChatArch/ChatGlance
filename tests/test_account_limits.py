@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import yaml
 
@@ -208,15 +208,16 @@ def test_home_calendar_shows_current_month_without_inventing_events() -> None:
 
 
 def test_home_calendar_shows_account_window_predictions_not_official_confirmation() -> None:
+    forecast = datetime.now(BEIJING_TIMEZONE) + timedelta(days=2)
     config = {"pages": [{"name": "ChatArch", "columns": [{"size": "small", "widgets": [{"type": "calendar"}]}]}]}
     data = {"codex_reset": {"status": "error", "events": []}, "codex": [{
         "profile": "account-a", "windows": [{"name": "primary_window", "window_seconds": 604800,
-            "reset_at": "2026-11-29T03:00:00+08:00", "used_percent": 70}],
+            "reset_at": forecast.isoformat(), "used_percent": 70}],
     }]}
     updated = update_home_reset_calendar(config, data)
     source = updated["pages"][0]["columns"][0]["widgets"][1]["source"]
     assert "账号窗口预计重置（非官方确认）" in source
-    assert "account-a" in source and "2026-11-29" in source
+    assert "account-a" in source and forecast.date().isoformat() in source
     assert 'codex-reset-forecast' in source
     assert '已确认重置记录' not in source
 

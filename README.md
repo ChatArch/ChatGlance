@@ -12,13 +12,26 @@
 [English](README.en.md) | [简体中文](README.md)
 </div>
 
-文档站点（首次部署后可访问）：[ChatGlance 文档](https://arch.gh.wzhecnu.cn/ChatGlance/)。源码阶段请阅读 [站点首页](docs/site/index.md)；此链接尚不代表 Pages 已发布。
+[文档站](https://arch.gh.wzhecnu.cn/ChatGlance/) · [源码文档](docs/site/index.md) · [更新记录](CHANGELOG.md)
 
 # ChatGlance
 
-`ChatGlance` 是可分享、由安装包拥有业务逻辑的 Glance 页面生成、配置与 user-service 生命周期 CLI。公共源码/模板与私有 runtime 清单及 typed ChatEnv 凭据分离。
+ChatGlance 为个人工作台和 Glance 仪表盘采集项目、服务器、站点与订阅快照。主站可启用带 ChatLogin 的 Python 工作台，登录后自定义页面与组件。访客只能看到公开项目和公开书签。已有 Go 站点和独立实例可沿用原部署。
 
-它不是 NPM 项目，也不是重新实现 Glance 后端：上游 Glance 仍然是 Go 单二进制 dashboard server；`ChatGlance` 负责把 ChatArch 项目清单、Glance YAML 页面、inline HTML 表格、user-level systemd 单元和部署记录组织成可复用、可审查的源码与文档。
+## 安装个人工作台
+
+在主站的 Python 3.10 或更新环境中安装。只需工作台时选 `ChatGlance[web]`。下面的命令同时安装只读 Server 所需的 ChatServe 0.2.2 或兼容的 0.2.x 版本。
+
+```bash
+python -m pip install 'ChatGlance[web,server]==0.5.5'
+chatglance --version
+chatglance --tree
+```
+
+按[工作台部署说明](docs/site/workbench.md)设置 ChatEnv、`config/workbench.json` 和访问来源。运行 `chatglance runtime check` 验证，再用 `chatglance runtime serve` 启动。工作台直接读取快照，刷新数据后无需重启。
+
+- 项目页支持按 GitHub 组织筛选，站点状态可来自远端 Gatus。Server 共用现有服务器快照，提供只读的资源、任务和日志视图。
+- 主站登录后的订阅页可显示 Azure for Students、ChatGPT Pro API 额度与 XMRth 流量。`chatclash-xmrth` 通过 SSH 只读获取摘要和每日签到回执，超过 90 分钟提示过期。登录和签到由远端 ChatClash 负责。来源示例见[资源配置](examples/resource-subscriptions.example.yml)。
 
 ## 重置判据与人工开关
 
@@ -59,6 +72,8 @@ sources:
 原生 `chatglance refresh account-limits --no-restart` 会在既有页面和发布锁内查询账号级阿里云公网共享流量包；资源单独配置时无需 CRS 凭据，也不会抓取 Codex 重置日历。命名实例不会继承主站资源卡。资源卡只读，不提供重置或兑换操作。查询使用 HTTPS `business.aliyuncs.com` 的 BssOpenApi 2017-12-14 `QueryResourcePackageInstances`，分页至多 300 条；只识别 `flowpack-` 资源包 ID，不把 CDN/存储包混合计量。空有效包列表不等同未购买。所需 RAM 读取动作是 `bss:DescribeInstances`（`Resource: *`），不是 ECS 权限；[官方 API 文档](https://help.aliyun.com/zh/user-center/developer-reference/api-bssopenapi-2017-12-14-queryresourcepackageinstances)。缺权时当前用量显示未知，若有上次成功快照会同时标明原观测时间和过期缓存。
 
 分页核对完整有效资源包列表后再筛选共享流量包；API 的 `TotalCount`、`PageNum`、`PageSize` 可为数字字符串。只对 `0 Byte` 余量允许与 GB 总量的单位差异（零在任何单位下都是零），非零混合单位仍拒绝，不盲目换算或合计。一个卡片展示各有余额包的独立进度条；API 仍列出的耗尽包只计数提示，不冒充第三个可用进度。失败后的旧用量仅在来源类型及命名 profile 仍相同时保留，且旧记录会重新校验；切换来源或 profile 不会继承另一个账号的用量。
+
+主站登录后的订阅页支持 Azure for Students 和 ChatGPT Pro 的 API 赠金，可与阿里云流量卡同时启用。参照[配置示例](examples/resource-subscriptions.example.yml)启用对应来源，并让 ChatBrowser 每天将[额度快照](docs/infra.md#browser-credit-cards-optional)写入运行目录。工作台下次加载订阅页时就能看到新结果，页面会分别显示采集时间和官方数据截至日期。采集失败或超过 36 小时未成功时，卡片提示原因并保留上次核实的余额。Azure 仍支持人工快照。Pro 的 `monthly_usd` 只标明计划额度，首次成功采集前余额显示为未知。
 
 订阅详情页以账号额度卡为主内容，保留原重置卡折叠区、自动用卡设置弹窗及弹窗内的只读状态刷新，不再渲染占据半屏的官方重置日历。登录后的主页**保留 Glance 原生 Calendar 组件及原位置**：原左右箭头可连续切换任意月份，原周历和当前日期样式不变，只在当月日期上叠加标记。实线表示官方已确认记录，虚线表示账号 7 天额度窗口的**预计自然重置（非官方确认）**；悬停日期可查看来源及账号，官方记录失败时不把预测当作确认。标记数据仅在已登录主页提供，匿名主页不含私有账号。顶部原有订阅栏目已是入口，不额外插入“订阅概览”书签。
 
@@ -146,6 +161,8 @@ python -m twine check dist/*
 
 ## 手动刷新与 CLI 树
 
+要让其他应用读取服务器快照，可在主站的 `config/server-inventory.yml` 的 `page` 下设置 `publish: false`，并在定时命令中显式保留 `servers`。执行 `chatglance refresh servers` 后，主站撤下服务器页，继续更新 JSON 和最后成功记录。默认发布，独立实例沿用自己的页面选择。
+
 私有项目页的「概览」标题旁、服务器状态摘要行右侧各有一个小刷新图标（无独立操作栏目）。点击服务器卡片名称可打开仅编辑该服务器备注的小窗；保存后更新服务器页。公开项目页不显示控件。页面手动刷新不消耗重置卡。
 
 安装包即可刷新已有 runtime，不再要求进入源码目录运行脚本：
@@ -197,6 +214,8 @@ chatglance projects collect \
   --owner ChatArch \
   --output ~/.chatarch/glance/data/chatarch-projects.json
 ```
+
+多组织可用 `chatglance refresh projects --projects-owner ChatArch,OmniCAS --no-restart`。定时刷新可在 ChatEnv 当前配置中设 `CHATGLANCE_PROJECTS_OWNER=ChatArch,OmniCAS`。组织筛选、访客范围和首个组织的 CLI 探测规则见[项目页指南](docs/site/projects.md)。
 
 只生成 `项目` page YAML：
 

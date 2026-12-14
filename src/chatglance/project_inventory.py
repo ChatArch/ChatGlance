@@ -1,4 +1,4 @@
-"""Read-only ChatArch repository inventory refresh helpers."""
+"""Read-only GitHub repository inventory refresh helpers."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 from chatenv import EnvStore, get_paths
 
 from chatglance.config import ChatGlanceConfig
+from .project_identity import project_owners, repository_key, repository_owner
 from chatglance.projects import category_key, display_category, normalize_web_metadata
 
 JsonDict = dict[str, Any]
@@ -336,20 +337,21 @@ def _as_dict(value: Any) -> JsonDict:
 
 
 def baseline_repositories(data: JsonDict | None) -> dict[str, JsonDict]:
-    """Return a name-indexed map of prior inventory rows used as review baseline."""
+    """Return an owner/name-indexed map of prior inventory rows used as review baseline."""
 
     if not isinstance(data, dict):
         return {}
     rows = data.get("repositories")
     if not isinstance(rows, list):
         return {}
+    default = str(_as_dict(data.get("source")).get("owner") or "ChatArch").split(",")[0]
     result: dict[str, JsonDict] = {}
     for row in rows:
         if not isinstance(row, dict):
             continue
         name = str(row.get("name") or "").strip().lower()
         if name:
-            result[name] = row
+            result[repository_key(row, default)] = row
     return result
 
 
@@ -825,9 +827,11 @@ def enrich_repository(
     item.pop("web", None)
     name = str(item.get("name") or "").strip()
     full_name = str(item.get("full_name") or f"{owner}/{name}")
+    item["full_name"] = full_name
+    item.setdefault("html_url", f"https://github.com/{full_name}")
     evidence: JsonDict = dict(_as_dict(item.get("evidence")))
     package: JsonDict = dict(_as_dict(item.get("package"))) or {"python_name": None, "npm_name": None}
-    item.setdefault("docs", [{"url": f"https://arch.gh.wzhecnu.cn/{name}/", "source": "chatarch-pages-candidate"}] if name else [])
+    item.setdefault("docs", [{"url": f"https://arch.gh.wzhecnu.cn/{name}/", "source": "chatarch-pages-candidate"}] if name and owner.lower() == "chatarch" else [])
     item.setdefault("version", {"value": None, "source": None})
     item.setdefault("cli", {"commands": [], "sources": [], "tree_status": "not-detected"})
     item.setdefault("chatenv", {"depends": False, "entry_points": {}, "schemas": [], "env_keys": [], "schema_count": 0, "field_count": 0})
@@ -909,7 +913,22 @@ def build_project_inventory(
 ) -> JsonDict:
     """Build the dashboard inventory object from repository rows."""
 
-    rows = [row for row in repo_rows if isinstance(row, dict)]
+    owners = project_owners(owner)
+    logins = {login.lower(): login for login in owners}
+    rows = []
+    seen = set()
+    for row in repo_rows:
+        if not isinstance(row, dict):
+            continue
+        login = repository_owner(row) or (owners[0] if len(owners) == 1 else "")
+        name = str(row.get("name") or "").strip()
+        if login.lower() not in logins or not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or name in {".", ".."}:
+            raise ValueError("invalid or ambiguous repository identity")
+        full = f"{logins[login.lower()]}/{name}"
+        if str(row.get("full_name") or full).lower() != full.lower() or full.lower() in seen:
+            raise ValueError("inconsistent or duplicate repository identity")
+        seen.add(full.lower())
+        rows.append({**row, "name": name, "full_name": full})
     fetcher = fetcher or make_github_fetcher()
     pypi_fetcher = pypi_fetcher or make_pypi_fetcher()
     baseline = baseline_repositories(baseline_inventory)
@@ -918,11 +937,12 @@ def build_project_inventory(
             executor.map(
                 lambda row: enrich_repository(
                     row,
-                    owner=owner,
+                    owner=repository_owner(row),
                     fetcher=fetcher,
                     pypi_fetcher=pypi_fetcher,
-                    baseline_item=baseline.get(str(row.get("name") or "").strip().lower()),
-                    actual_cli_tree_fetcher=actual_cli_tree_fetcher,
+                    baseline_item=baseline.get(repository_key(row)),
+                    # Adding another data source must not execute its packages on the host.
+                    actual_cli_tree_fetcher=actual_cli_tree_fetcher if repository_owner(row) == owners[0] else None,
                     cli_tree_timeout=cli_tree_timeout,
                 ),
                 rows,
@@ -931,7 +951,7 @@ def build_project_inventory(
 
     counts = {
         "visible_repos": len(repositories),
-        "public": sum(1 for item in repositories if not item.get("private")),
+        "public": sum(1 for item in repositories if item.get("private") is False and item.get("visibility", "public") == "public"),
         "private": sum(1 for item in repositories if item.get("private")),
         "archived": sum(1 for item in repositories if item.get("archived")),
         "with_open_prs": sum(1 for item in repositories if int(item.get("open_prs") or 0) > 0),
@@ -955,10 +975,10 @@ def build_project_inventory(
     return {
         "generated_at": generated_at or beijing_now_iso(),
         "source": {
-            "owner": owner,
+            "owner": ",".join(owners),
             "repo_count": len(rows),
             "auth_source": "ChatGH Python API + optional GitHub token environment",
-            "notes": "Repository list comes from ChatGH's importable Python API. Manifest, package entrypoint, and ChatEnv schema evidence are fetched read-only from default-branch repository files. Version display uses PyPI only. When enabled, actual CLI tree evidence comes from installing the latest PyPI package with uvx and running each entrypoint's --tree-brief/--tree/help output. Env values and credentials are omitted.",
+            "notes": "Repository list comes from ChatGH's importable Python API. Manifest, package entrypoint, and ChatEnv schema evidence are fetched read-only from default-branch repository files. Version display uses PyPI only. When enabled for the first owner, actual CLI tree evidence comes from installing the latest PyPI package with uvx and running each entrypoint's --tree-brief/--tree/help output. Env values and credentials are omitted.",
         },
         "counts": counts,
         "categories": categories,
@@ -969,15 +989,22 @@ def build_project_inventory(
 def refresh_project_inventory(*, output_path: str | Path, options: RefreshOptions = RefreshOptions(), repo_list_json: str | Path | None = None, baseline_data: str | Path | None = None) -> JsonDict:
     """Refresh and write the project inventory JSON."""
 
-    if options.strict_token:
-        token = options.github_token
-        if not token or not token.strip():
-            raise ValueError("projects instance requires a GitHub token in its named profile")
-        rows = load_repo_rows(repo_list_json) if repo_list_json else run_chatgh_repo_list(
-            owner=options.owner, limit=options.limit, token=token)
+    owners = project_owners(options.owner)
+    token = options.github_token if options.strict_token else resolve_token(options.token_env)
+    if options.strict_token and (not token or not token.strip()):
+        raise ValueError("projects instance requires a GitHub token in its named profile")
+    if repo_list_json:
+        rows = load_repo_rows(repo_list_json)
     else:
-        rows = load_repo_rows(repo_list_json) if repo_list_json else run_chatgh_repo_list(owner=options.owner, limit=options.limit)
-        token = resolve_token(options.token_env)
+        rows = []
+        for login in owners:
+            batch = run_chatgh_repo_list(owner=login, limit=options.limit, token=token)
+            if not batch and len(owners) > 1:
+                raise ValueError("empty organization in multi-owner collection")
+            for row in batch:
+                if (repository_owner(row) or login).lower() != login.lower():
+                    raise ValueError("repository belongs to a different owner")
+                rows.append({**row, "full_name": row.get("full_name") or f"{login}/{row.get('name')}"})
     fetcher = make_github_fetcher(token=token, timeout=options.timeout)
     baseline_inventory = load_baseline_inventory(baseline_data)
     actual_cli_tree_fetcher = make_actual_cli_tree_fetcher(uvx_bin=options.uvx_bin) if options.collect_actual_cli_trees else None

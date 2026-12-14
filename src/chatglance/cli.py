@@ -183,9 +183,9 @@ def render_public_access(
 @click.option("--no-restart", is_flag=True, help="Publish validated artifacts without restarting the service.")
 @click.option("--scheduled", is_flag=True, help="Run existing per-account automatic policies; defaults to fresh CLI trees and publishing offline servers. No persistent switch is changed.")
 @click.option("--profiles", help="Explicit account profiles; otherwise use ChatEnv or the current snapshot.")
-@click.option("--actual-cli-tree/--no-actual-cli-tree", default=None, help="Install/probe current package CLI trees; default on for scheduled, off for manual.")
+@click.option("--actual-cli-tree/--no-actual-cli-tree", default=None, help="Probe released CLI trees for the first owner; default on for scheduled, off for manual.")
 @click.option("--allow-offline-regression/--no-allow-offline-regression", default=None, help="Publish truthful offline server probes with fenced last-good fields; default on for manual and scheduled refresh.")
-@click.option("--projects-owner", envvar="CHATGLANCE_PROJECTS_OWNER", help="GitHub organization; otherwise use typed ChatEnv, snapshot owner or ChatArch.")
+@click.option("--projects-owner", envvar="CHATGLANCE_PROJECTS_OWNER", help="GitHub owner or comma-separated owners; otherwise use typed ChatEnv, snapshot owner or ChatArch.")
 @click.option("--project-workers", type=click.IntRange(min=1), default=4, envvar="CHATGLANCE_PROJECTS_WORKERS", show_default=True, help="Concurrent project metadata workers.")
 @click.option("--uvx-bin", default="uvx", envvar="CHATGLANCE_UVX_BIN", show_default=True, help="uvx executable for optional released-package CLI tree probes.")
 @click.option("--cli-tree-timeout", type=click.IntRange(min=1), default=90, envvar="CHATGLANCE_CLI_TREE_TIMEOUT", show_default=True, help="Per-entrypoint CLI tree timeout in seconds.")
@@ -230,15 +230,15 @@ def projects() -> None:
 
 
 @projects.command("collect")
-@click.option("--owner", envvar="CHATGLANCE_PROJECTS_OWNER", help="GitHub organization or owner; defaults to typed ChatEnv, then ChatArch.")
+@click.option("--owner", envvar="CHATGLANCE_PROJECTS_OWNER", help="GitHub owner or comma-separated owners; defaults to typed ChatEnv, then ChatArch.")
 @click.option("--repo-list-json", type=click.Path(path_type=Path, dir_okay=False, exists=True), help="Existing ChatGH repo-list JSON to enrich instead of calling ChatGH.")
 @click.option("--baseline-data", type=click.Path(path_type=Path, dir_okay=False, exists=True), help="Prior project inventory JSON whose reviewed categories should be preserved.")
 @click.option("--output", "output_path", type=click.Path(path_type=Path, dir_okay=False), required=True, help="Inventory JSON path to write.")
 @click.option("--uvx-bin", default="uvx", show_default=True, help="uvx executable used to install latest PyPI packages for actual CLI tree collection.")
-@click.option("--limit", default=500, show_default=True, type=int, help="Maximum repositories to request from ChatGH.")
+@click.option("--limit", default=500, show_default=True, type=int, help="Maximum repositories per GitHub owner.")
 @click.option("--workers", default=12, show_default=True, type=int, help="Parallel GitHub contents workers for manifest reads.")
 @click.option("--timeout", default=12, show_default=True, type=int, help="Per-file GitHub contents timeout in seconds.")
-@click.option("--actual-cli-tree/--no-actual-cli-tree", default=False, show_default=True, help="Install latest PyPI packages with uvx and classify from each entrypoint's actual CLI tree.")
+@click.option("--actual-cli-tree/--no-actual-cli-tree", default=False, show_default=True, help="Probe the first owner’s released CLI trees with uvx.")
 @click.option("--cli-tree-timeout", default=90, show_default=True, type=int, help="Per-entrypoint uvx/CLI tree timeout in seconds.")
 def collect_projects(
     owner: str | None,
@@ -255,7 +255,11 @@ def collect_projects(
     """Write refreshed project inventory JSON from read-only GitHub metadata."""
 
     from chatglance.portable import portable_settings
-    owner = owner or portable_settings()["owner"] or "ChatArch"
+    from .project_identity import project_owners
+    try:
+        owner = ",".join(project_owners(owner or portable_settings()["owner"] or "ChatArch"))
+    except ValueError as exc:
+        raise click.BadParameter(str(exc), param_hint="--owner") from None
 
     inventory = refresh_project_inventory(
         output_path=output_path,
@@ -780,7 +784,7 @@ def portable_binary(runtime_home: Path | None, archive: Path, sha256: str, binar
 @runtime.command("serve")
 @click.option("--runtime-home", type=click.Path(path_type=Path, file_okay=False))
 def portable_serve(runtime_home: Path | None) -> None:
-    """Start installed Go binary with typed ChatEnv secrets in child env."""
+    """Start the configured workbench or legacy Glance server."""
     from chatglance.portable import serve
     try:
         serve(runtime_home)
@@ -801,7 +805,13 @@ def portable_controls(runtime_home: Path | None, host: str | None) -> None:
     try:
         if load_instance(resolve(runtime_home), required=False):
             raise ValueError("read-only instance controls are unavailable")
-        environment = runtime_environment(resolve(runtime_home), auth=True)
+        from chatglance.workbench_mode import workbench_enabled
+        if workbench_enabled(resolve(runtime_home)):
+            from chatglance.managed import _home
+            from chatglance.portable import bridge_environment
+            environment = bridge_environment(home=_home(resolve(runtime_home)), environ={})
+        else:
+            environment = runtime_environment(resolve(runtime_home), auth=True)
         origin = environment.get("CHATGLANCE_PUBLIC_ORIGIN", "")
         parsed = urlsplit(origin)
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
@@ -1000,7 +1010,7 @@ def start_runtime(service_name: str, timer_name: str, timer: bool, runtime_home:
 @runtime.command("status")
 @click.option("--runtime-home", type=click.Path(path_type=Path, file_okay=False), help="Report manifest-owned package/binary/config/unit evidence.")
 @click.option("--live", is_flag=True, help="Include owned unit states and PIDs in managed mode.")
-@click.option("--validate", is_flag=True, help="Run bounded Go config validation in managed mode.")
+@click.option("--validate", is_flag=True, help="Validate the selected web runtime.")
 @click.option("--service-name", default="chatarch-glance.service", show_default=True, help="Main Glance user service name.")
 @click.option("--timer-name", default="chatarch-glance-maintenance.timer", show_default=True, help="Maintenance timer name.")
 def status_runtime(service_name: str, timer_name: str, runtime_home: Path | None, live: bool, validate: bool) -> None:

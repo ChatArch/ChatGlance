@@ -1,6 +1,8 @@
 # 快速开始：先验证候选
 
-## 可携带的本地起点（此功能尚未发布）
+主站可直接启用 [Python 个人工作台](workbench.md)，通过 ChatLogin 登录并查看现有快照。以下步骤用于准备 Go 仪表盘。
+
+## 在本机初始化 Go 仪表盘
 
 在安装含此功能的 wheel 后，运行 `chatglance runtime paths`、`chatglance runtime init`；审查 `config/glance.yml` 的 loopback 首页、空 inventory 与空快照。随后从可信 Go fork 工件执行 `chatglance runtime install-binary --archive reviewed.tar.gz --sha256 EXPECTED_64_HEX --binary-version chatarch-vX.Y.Z+40_LOWERCASE_HEX`（版本必须替换为实际精确输出），使用 `chatglance runtime render-portable --output-dir ./review-units` 仅生成待审单元。`runtime serve` 必须由运维显式运行；不自动安装/启动服务。源码、wheel、Go 二进制、运行配置数据、OS 入口是五层独立边界；fork 承担可选登录，原版不保证支持。完整配置与激活步骤见 [自包含运行](deployment.md)。
 

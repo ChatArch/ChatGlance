@@ -10,7 +10,9 @@ chatglance refresh sites --no-restart
 chatglance refresh --json-output --no-restart
 ```
 
-`refresh` collects and publishes only managed pages already present in the Glance config and reports success/partial failure per page. It validates a candidate with the selected Glance binary's `config:validate` before backup and replacement; failed pages keep old files, with a shared nonblocking lock. `--no-restart` leaves the service running as-is. These commands are **illustrative**: missing runtime, credentials, or validator cause failure; they do not set up an environment for you.
+The [personal workbench](workbench.en.md) uses `refresh_pages` or explicit page arguments and reads snapshots without Go validation or restarts. Its guide covers account collection and the read-only XMRth source.
+
+On Go deployments, `refresh` collects and publishes only managed pages already present in the Glance config and reports success/partial failure per page. It validates a candidate with the selected Glance binary's `config:validate` before backup and replacement; failed pages keep old files, with a shared nonblocking lock. `--no-restart` leaves the service running as-is. These commands are **illustrative**: missing runtime, credentials, or validator cause failure; they do not set up an environment for you.
 
 Every native, scheduled, or browser attempt has one `run_id`; its safe journal
 lives under runtime `private/refresh-history`. Use `chatglance runtime history

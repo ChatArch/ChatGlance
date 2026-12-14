@@ -22,7 +22,7 @@ class ChatGlanceConfig(BaseEnvConfig):
     CHATGLANCE_WEB_PORT = EnvField("CHATGLANCE_WEB_PORT", default="8080", desc="Loopback Go web port.")
     CHATGLANCE_CONTROL_HOST = EnvField("CHATGLANCE_CONTROL_HOST", default="127.0.0.1", desc="Explicit IPv4 loopback or private-interface controls bind.")
     CHATGLANCE_CONTROL_PORT = EnvField("CHATGLANCE_CONTROL_PORT", default="5679", desc="Optional controls port.")
-    CHATGLANCE_PROJECTS_OWNER = EnvField("CHATGLANCE_PROJECTS_OWNER", default="", desc="Optional project inventory owner.")
+    CHATGLANCE_PROJECTS_OWNER = EnvField("CHATGLANCE_PROJECTS_OWNER", default="", desc="GitHub owner or comma-separated owners for the project inventory.")
     CHATGLANCE_REFRESH_PAGES = EnvField("CHATGLANCE_REFRESH_PAGES", default="", desc="Explicit non-consuming scheduled page names.")
     CHATGLANCE_REFRESH_INTERVAL = EnvField("CHATGLANCE_REFRESH_INTERVAL", default="30min", desc="Scheduled refresh interval.")
     CHATGLANCE_REFRESH_HISTORY_RETENTION_DAYS = EnvField(

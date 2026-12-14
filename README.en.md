@@ -12,17 +12,39 @@
 [English](README.en.md) | [简体中文](README.md)
 </div>
 
-Documentation site (available after its first deployment): [ChatGlance docs](https://arch.gh.wzhecnu.cn/ChatGlance/). Until then, use the [source homepage](docs/site/index.en.md); this link does not assert Pages is live.
+[Documentation](https://arch.gh.wzhecnu.cn/ChatGlance/) · [Source docs](docs/site/index.en.md) · [Changelog](CHANGELOG.md)
 
 # ChatGlance
 
-`ChatGlance` is a shareable, installed-package CLI for Glance page generation, configuration and managed user-service lifecycle. Public source/templates stay separate from private runtime inventory and typed ChatEnv credentials.
+ChatGlance collects project, server, site and subscription snapshots for a personal workbench or a Glance dashboard. Enable the Python workbench on the main site to sign in with ChatLogin and arrange pages and widgets. Guests can see public projects and bookmarks only. Existing Go sites and named instances can keep their deployments.
 
-It is not an npm project and does not reimplement the Glance backend. Upstream Glance remains a Go single-binary dashboard server; `ChatGlance` owns reusable Python code and private deployment records for repository inventory rendering, Glance YAML page generation, inline HTML table generation, selected Disk mountpoint display, and user-level runtime maintenance.
+## Install the personal workbench
+
+Use Python 3.10 or newer in the main site's environment. Choose `ChatGlance[web]` for the workbench alone. The following command also installs ChatServe 0.2.2 or a compatible later 0.2.x release for read-only Server access.
+
+```bash
+python -m pip install 'ChatGlance[web,server]==0.5.5'
+chatglance --version
+chatglance --tree
+```
+
+Configure ChatEnv, `config/workbench.json` and allowed origins using the [workbench guide](docs/site/workbench.en.md). Run `chatglance runtime check`, then start the site with `chatglance runtime serve`. The workbench reads snapshots directly and picks up refreshed data without a restart.
+
+- Filter projects by GitHub organization and read site health from remote Gatus. Server reuses the existing server snapshot and provides read-only access to resources, tasks and logs.
+- The signed-in main subscriptions page can show Azure for Students and ChatGPT Pro API credits alongside XMRth traffic. The `chatclash-xmrth` source reads a summary and daily check-in receipt over SSH and flags readings older than 90 minutes. Login and check-in stay with the remote ChatClash job. See the [resource example](examples/resource-subscriptions.example.yml).
 
 ## Reset decisions and manual controls
 
 Subscription cards collapse reset information by default. Forecast details live only in the centered, host-themed popup. Each account has one independent automatic-reset switch, included in the execution checklist and paused/waiting/ready summary. Enabling requires explicit confirmation. The authenticated control popup has separate check-and-use and force-one-card buttons; force requires its own confirmation and does not change automatic policy. See [reset controls](docs/reset-controls.md) for security boundaries.
+
+## Browser credit cards
+
+The signed-in main workbench can display Azure for Students and ChatGPT Pro API
+credits together. A daily ChatBrowser collector writes a private snapshot for
+each enabled source. Reloading the page shows the latest attempt, provider
+date and any error alongside the last verified balance. A configured Pro plan
+amount alone leaves the balance unknown. See the [source setup and snapshot
+format](docs/infra.md#browser-credit-cards-optional) for details.
 
 ## CRS-managed subscriptions (0.1.13)
 
@@ -128,6 +150,8 @@ python -m twine check dist/*
 
 ## Manual refresh and CLI tree
 
+For snapshot consumers, set `publish: false` under `page` in the main runtime's `config/server-inventory.yml`. Keep `servers` explicit in scheduled commands. Running `chatglance refresh servers` withdraws the page while preserving JSON collection and last-good history. Publication defaults to enabled. Named instances keep their own page selection.
+
 The private Projects overview header and the Servers summary row each contain one compact refresh icon, without a separate controls widget. Click a server card's name to edit only that server's note; saving updates the Servers page. Public Projects has no controls. Page refresh never redeems reset cards.
 
 The installed package can refresh an existing runtime without a source checkout:
@@ -177,6 +201,8 @@ chatglance projects collect \
   --owner ChatArch \
   --output ~/.chatarch/glance/data/chatarch-projects.json
 ```
+
+For multiple owners, use `chatglance refresh projects --projects-owner ChatArch,OmniCAS --no-restart`. Set `CHATGLANCE_PROJECTS_OWNER=ChatArch,OmniCAS` in the active ChatEnv profile for scheduled runs. The [project guide](docs/site/projects.en.md) describes the filters, visibility rules and first-owner CLI probes.
 
 Render only the project page YAML:
 

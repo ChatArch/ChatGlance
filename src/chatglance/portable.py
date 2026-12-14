@@ -18,6 +18,7 @@ from chatenv import EnvStore, get_paths
 import yaml
 
 from .config import ChatGlanceConfig
+from .project_identity import project_owners
 
 
 RESOURCES = {
@@ -211,8 +212,8 @@ def portable_settings(*, home: str | Path | None = None, environ: dict[str, str]
     if not re.fullmatch(r"[1-9][0-9]*(?:min|h|d)", interval):
         raise ValueError("invalid configured refresh interval")
     owner = values.get("CHATGLANCE_PROJECTS_OWNER", "").strip()
-    if owner and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", owner):
-        raise ValueError("invalid configured project owner")
+    if owner:
+        owner = ",".join(project_owners(owner))
     return {"owner": owner, "pages": pages, "interval": interval}
 
 
@@ -281,10 +282,14 @@ def authenticated_environment(*, home: str | Path | None = None, environ: dict[s
 
 
 def serve(home: str | Path | None = None) -> None:
-    """Exec the installed Go server with secrets in child environment only."""
+    """Run the explicitly selected web host. Legacy instances retain their own binary."""
     root = runtime_home(home)
     from .instances import instance_binary, load_instance, verify_config_pages
     instance = load_instance(root, required=False)
+    from .workbench_mode import workbench_enabled
+    if not instance and workbench_enabled(root):
+        from .workbench import serve as serve_workbench
+        return serve_workbench(root)
     if instance:
         verify_config_pages(root, instance)
     config = root / "config/glance.yml"
