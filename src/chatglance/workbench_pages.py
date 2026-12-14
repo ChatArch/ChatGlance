@@ -9,6 +9,7 @@ from pathlib import Path
 from . import gemini, xmrth
 from .account_limits import _home_reset_calendar_html, render_account_limits_html
 from .page_modules import MODULES
+from .project_catalog import load_catalog
 from .project_identity import repository_owner
 from .projects import _multi_owner_widget, load_inventory, project_public_inventory, repositories
 from .resource_subscriptions import CREDIT_TYPES, credit_snapshot, gemini_snapshot, load_resource_config
@@ -74,7 +75,8 @@ def content(root: Path, key: str, *, authenticated: bool) -> str:
         # popovers must all come from the same audience-specific rows.
         owners = dict.fromkeys(owner for row in repositories(data) if (owner := repository_owner(row)))
         return _multi_owner_widget(
-            data, list(owners), "private" if authenticated else "public", allow_controls=authenticated
+            data, list(owners), "private" if authenticated else "public", allow_controls=authenticated,
+            catalog=load_catalog(root, authenticated=authenticated),
         )["source"]
 
     if key not in {"sites", "account-limits"}:

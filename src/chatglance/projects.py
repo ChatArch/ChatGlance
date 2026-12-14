@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal
 
+from .project_catalog import FILTERS, Annotation, labels
 from .project_identity import repository_owner
 from .urls import safe_external_url
 
@@ -692,6 +693,8 @@ def _repo_detail_panel(item: dict[str, Any], detail_id: str, *, audience: Audien
         links.append(f'<a href="{html_text(web_url)}" target="_blank" rel="noreferrer">Web</a>')
     links_html = f'<div class="projects-detail-links">{" · ".join(links)}</div>' if links else ""
     description = text_value(item.get("description"), "—")
+    if item.get("_annotation") and description != "—":
+        description = f"GitHub 原描述 · {description}"
     return f"""
 <article class="projects-detail-panel" aria-label="{html_text(name)} 详情">
   <header class="projects-detail-head">
@@ -701,6 +704,7 @@ def _repo_detail_panel(item: dict[str, Any], detail_id: str, *, audience: Audien
     </div>
   </header>
   {links_html}
+  {labels(item.get("_annotation"))}
   <p class="projects-detail-description">{html_text(description)}</p>
   <div class="projects-detail-metrics">{metrics}</div>
   {detail_sections}
@@ -758,7 +762,7 @@ def make_table_widget(data: dict[str, Any], *, audience: Audience = "private", g
         visibility_cell = f'<td>{_visibility_badge(item)}</td>' if audience == "private" else ""
         row_tag = f'<tr data-org="{int(item["_org"])}">' if grouped else "<tr>"
         rows.append(
-            f'{row_tag}<td>{repository_cell}</td>'
+            f'{row_tag}<td>{repository_cell}{labels(item.get("_annotation"), compact=True)}</td>'
             f'<td>{_repo_detail_popover_button(detail_id)}</td>'
             f'<td class="num">{int(item.get("open_prs") or 0)}</td>'
             f'<td class="num">{int(item.get("open_issues") or 0)}</td>'
@@ -885,15 +889,22 @@ _BOARD_STYLE = """
 
 
 def _multi_owner_widget(
-    data: dict[str, Any], owners: list[str], audience: Audience, *, allow_controls: bool
+    data: dict[str, Any], owners: list[str], audience: Audience, *, allow_controls: bool,
+    catalog: dict[str, Annotation] | None = None,
 ) -> dict[str, Any]:
     """Render one audience's rows once per view, sharing filters and detail popovers."""
     rows = []
     positions = {name: i for i, name in enumerate(owners, 1)}
     for item in repositories(data):
         login = repository_owner(item)
-        rows.append({**item, "name": f"{login}/{item['name']}" if login else item["name"],
-                     "_org": positions.get(login, 0)})
+        name = f"{login}/{item['name']}" if login else item["name"]
+        annotation = catalog.get(name.lower()) if login and catalog else None
+        rows.append({**item, "name": name, "_annotation": annotation, "_org": positions.get(login, 0)})
+    reviewed = any(row["_annotation"] for row in rows)
+    if reviewed:
+        for row in rows:
+            if not row["_annotation"]:
+                row["_annotation"] = Annotation("待归类")
     board = {"repositories": rows}
     for i, item in enumerate(_sorted_repos_for_table(board)):
         item["_detail"] = f"projects-detail-{i}"
@@ -966,17 +977,27 @@ def _multi_owner_widget(
             parts.append(
                 f'<div class="projects-repo" data-org="{item["_org"]}">{link}'
                 f'{_repo_detail_popover_button(item["_detail"])}'
+                f'{labels(item["_annotation"])}'
                 f'<small>{" · ".join(metrics)}</small><time>{html_text(pushed)}</time></div>'
             )
         return "".join(parts) + "</div>"
 
     grouped_rows: dict[str, list] = {}
     for item in sorted_repos(board, "name"):
-        grouped_rows.setdefault(category_key(item), []).append(item)
-    categories = "".join(listing(grouped_rows[key], CATEGORY_LABELS[key]) for key in CATEGORY_ORDER if key in grouped_rows)
+        heading = item["_annotation"].category if reviewed else display_category(item)
+        grouped_rows.setdefault(heading, []).append(item)
+    if reviewed:
+        order = sorted(grouped_rows, key=lambda h: (h == "待归类", -len(grouped_rows[h]), h))
+        categories = "".join(
+            f'<div data-group="{html_text(h)}">{listing(grouped_rows[h], h)}</div>' for h in order
+        )
+    else:
+        original = [CATEGORY_LABELS[key] for key in CATEGORY_ORDER]
+        categories = "".join(listing(grouped_rows[h], h) for h in original if h in grouped_rows)
     source = (
         f'<style>{"".join(rules)}</style><div class="projects-board">{"".join(radios)}'
         f'<div class="projects-owner" role="group" aria-label="GitHub 组织">{"".join(filters + stats)}</div>'
+        f'{FILTERS if reviewed else ""}'
         f'<div class="projects-views" role="group" aria-label="项目视图">{"".join(tabs)}</div>'
         f'<div class="projects-section projects-section-0">{listing(sorted_repos(board, "recent"))}</div>'
         f'<div class="projects-section projects-section-1">{listing(sorted_repos(board, "triage"))}</div>'

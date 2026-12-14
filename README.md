@@ -30,7 +30,7 @@ chatglance --tree
 
 按[工作台部署说明](docs/site/workbench.md)设置 ChatEnv、`config/workbench.json` 和访问来源。运行 `chatglance runtime check` 验证，再用 `chatglance runtime serve` 启动。工作台直接读取快照，刷新数据后无需重启。
 
-- 项目页支持按 GitHub 组织筛选，站点状态可来自远端 Gatus。Server 共用现有服务器快照，提供只读的资源、任务和日志视图。
+- 项目页可按 GitHub 组织筛选。配置[仓库分类与标签](docs/site/workbench.md)后，可搜索用途、筛选标签及查看占位项目。站点状态可来自远端 Gatus。Server 共用现有服务器快照，提供只读的资源、任务和日志视图。
 - 主站订阅页可通过 ChatBrowser 查看 Gemini API 免费层各模型过去 1 天的峰值与上限。配置见[工作台](docs/site/workbench.md)。ChatGlance 无需读取 Gemini 密钥。
 - 主站登录后的订阅页可显示 Azure for Students、ChatGPT Pro API 额度与 XMRth 流量。`chatclash-xmrth` 通过 SSH 只读获取摘要和每日签到回执，超过 90 分钟提示过期。登录和签到由远端 ChatClash 负责。来源示例见[资源配置](examples/resource-subscriptions.example.yml)。
 

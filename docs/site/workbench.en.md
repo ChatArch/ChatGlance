@@ -41,6 +41,27 @@ Sign in and create a page at `/p/<slug>`. Edit the page to arrange widgets, note
 - **Projects** support `chatglance refresh projects --projects-owner ChatArch,OmniCAS`. Filter by organization in the multi-owner toolbar. Guests see counts from public repositories only. Published package probes run only for the first owner.
 - **Sites** optionally use `uptime_origin` for an accessible HTTPS Gatus root. The collector reads names, success flags, times and HTTP status codes for the first 100 default-group monitors. Unregistered sites have unknown status. Collection failures retain the previous snapshot. An explicit database takes precedence.
 
+### Repository annotations
+
+Add an owner-only `config/project-catalog.json` to the main runtime. Key reviewed entries by full repository name. Replace the file atomically and reload the page. Scheduled refreshes preserve this file.
+
+```json
+{
+  "ChatArch/Example": {
+    "category": "模板与脚手架",
+    "tags": ["包骨架", "占位"],
+    "summary": "仅保留命令入口，尚无业务实现。",
+    "public": true
+  }
+}
+```
+
+A repository must already be visible in the viewer’s snapshot. Review public text before using `public: true`, the only setting that permits guest access to an annotation. Each record requires a category of up to 32 characters. Optional fields include at most eight tags of 24 characters each and a summary of up to 240 characters. Names are case insensitive. Duplicate or invalid entries are ignored. Unreviewed rows appear under 待归类. With no matches, the original repository type groups remain.
+
+Group by main purpose and tag reusable templates with 模板. The 占位 tag is reserved for ChatArch placeholders such as bare scaffolds, plans and minimal examples without useful functionality. Use the 占位 shortcut to show them or select 排除占位 in the tag menu to hide them. Reassess entries after renames, transfers, visibility changes and new implementations. Tags stay in the workbench and never update GitHub.
+
+Open `/projects?org=ChatArch&view=category&tag=占位` for the grouped view. Use the optional `category` parameter to select a purpose. Local search and filters apply across all four views. The PR-issue count includes only repositories with open work. The table retains the original type reported by the collector.
+
 ## Subscriptions and browser credits
 
 Enable `azure-student-credit` or `openai-api-credit` under `sources` in the main runtime's `config/resource-subscriptions.yml`. Match each `id` to ChatBrowser. A separately configured daily ChatBrowser job writes `private/<type>/<id>.browser.json`. Azure for Students also accepts a dated manual balance in `private/azure-student-credit/<id>.json`. The workbench preserves the provider's balance date, displays recent changes and collection failures, and flags browser readings older than 36 hours.

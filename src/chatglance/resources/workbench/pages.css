@@ -155,3 +155,42 @@ html[data-theme="dark"] {
   overflow-wrap: anywhere;
   background: var(--soft);
 }
+
+/* Reviewed project annotations and organization-scoped filters. */
+#work-content .projects-board [hidden] { display: none !important; }
+.catalog-tools {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  margin-top: 18px; font-size: 13px;
+}
+.catalog-tools :is(input,select,button) {
+  background: var(--panel); color: var(--ink); font: inherit;
+  min-height: 36px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px;
+}
+.catalog-tools input { flex: 1 1 200px; max-width: 360px; }
+.catalog-tools select { max-width: 100%; cursor: pointer; }
+.catalog-tools :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.catalog-tools output { color: var(--muted); margin-left: auto; }
+.catalog-tools button { cursor: pointer; }
+.catalog-tools .catalog-clear { color: var(--accent); border-color: transparent; }
+.catalog-tools button:hover { border-color: currentColor; }
+.catalog-tools .catalog-shortcut, .catalog-labels .catalog-placeholder { color: #895010; background: #fff2d9; }
+[data-theme="dark"] :is(.catalog-shortcut,.catalog-placeholder) { color: #ffd994; background: #503615; }
+.catalog-tools .catalog-shortcut[aria-pressed=true] { background: #925009; color: #fff; border-color: #925009; }
+.catalog-empty { padding: 24px 0; text-align: center; color: var(--muted); }
+.catalog-summary, .catalog-labels { grid-column: 1/-1; overflow-wrap: anywhere; }
+.catalog-summary { display: block; font-size: 13px; line-height: 1.6; }
+.projects-repo .catalog-summary { align-self: start; }
+.catalog-labels { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 5px; align-self: end; }
+.catalog-labels > span {
+  background: var(--bg); color: var(--muted); padding: 2px 7px;
+  font-size: 12px; border-radius: 5px; line-height: 1.55;
+}
+.catalog-labels .catalog-category { background: var(--soft); color: var(--accent); font-weight: 500; }
+.projects-table .catalog-labels { margin: 5px 0 0; }
+#work-content .projects-repo:has(.catalog-labels) { grid-template-rows: auto 1fr auto auto; }
+@media (max-width: 720px) {
+  .catalog-tools input { flex-basis: 100%; max-width: none; }
+  .catalog-tools select { flex: 1 1 42%; }
+  .catalog-tools :is(input,select) { font-size: 16px; }
+  .catalog-tools .catalog-clear { padding-inline: 2px; }
+}

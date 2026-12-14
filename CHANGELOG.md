@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add optional, reviewed repository summaries, purpose groups and tags to the workbench. Search within one or all organizations, filter placeholders, and share a filtered project view. Only explicitly approved annotations on public rows reach guests.
+
 - Display Google AI Studio free-tier rate limits in the signed-in main workbench. Read a daily ChatBrowser observation of peak requests and input tokens per model. Hide cached values if the project or tier changes. No API key is needed in ChatGlance.
 
 ## 0.5.5 - 2026-12-15

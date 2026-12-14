@@ -11,6 +11,7 @@ import yaml
 from click.testing import CliRunner
 
 from chatglance.cli import main
+from chatglance.project_catalog import load_catalog
 from chatglance.resource_subscriptions import load_resource_config
 from chatglance.workbench_mode import workbench_config
 
@@ -76,8 +77,11 @@ def test_bilingual_workbench_examples_load_without_credentials(tmp_path):
     config.mkdir()
     for filename in ("workbench.md", "workbench.en.md"):
         doc = (SITE / filename).read_text(encoding="utf-8")
-        [settings] = re.findall(r"```json\n(.*?)\n```", doc, re.S)
+        settings, annotations = re.findall(r"```json\n(.*?)\n```", doc, re.S)
         (config / "workbench.json").write_text(settings, encoding="utf-8")
+        (config / "project-catalog.json").write_text(annotations, encoding="utf-8")
+        note = load_catalog(tmp_path, authenticated=False)["chatarch/example"]
+        assert note.category == "模板与脚手架" and "占位" in note.tags
         workbench = workbench_config(tmp_path)
         assert workbench and "account-limits" in workbench["modules"]
         assert "account-limits" in workbench["refresh_pages"]

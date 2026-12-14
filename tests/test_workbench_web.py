@@ -311,3 +311,28 @@ def test_private_grants_update_without_general_refresh(client, root):
     assert "登录已失效" in client.get(api).text
     assert "当前余额未知" in client.get("/account-limits").text
     assert client.get(PUBLIC + api).status_code == 401
+
+
+def test_project_catalog_is_read_from_config_on_each_view(client, root):
+    path = root / "config/project-catalog.json"
+    path.parent.mkdir(exist_ok=True)
+    catalog = {
+        "example/Published": dict(category="渲染库", tags=["图形"], public=True),
+        "example/Missing": dict(category="无对应仓库", public=True),
+    }
+    path.write_text(json.dumps(catalog))
+    for url in ("/projects", "/api/pages/projects/content/"):
+        page = client.get(url)
+        assert page.status_code == 200
+        assert "渲染库" in page.text and 'data-tag>图形' in page.text
+        assert "无对应仓库" not in page.text
+    assert '/workbench-assets/catalog.js' in client.get("/projects").text
+    script = client.get("/workbench-assets/catalog.js")
+    assert script.status_code == 200 and 'data-catalog' in script.text
+    assert client.get("/config/project-catalog.json").status_code == 404
+    catalog["example/Published"]["public"] = False
+    path.write_text(json.dumps(catalog))
+    assert "渲染库" not in client.get("/projects").text
+    login(client)
+    assert "渲染库" in client.get("/projects").text
+    assert "渲染库" not in client.get(PUBLIC + "/projects").text

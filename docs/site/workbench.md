@@ -41,6 +41,27 @@ chatglance --tree
 - **项目** 支持 `chatglance refresh projects --projects-owner ChatArch,OmniCAS`。多组织工具栏可筛选组织，访客统计只计算公开仓库。探测已发布包的命令仅限第一个组织。
 - **站点** 的可选 `uptime_origin` 指向工作台能访问的 Gatus HTTPS 根地址。只读取默认组前 100 项的名称、成功状态、时间与 HTTP 状态码。未登记站点显示未知，采集失败保留原快照。显式数据库参数优先。
 
+### 仓库分类与标签
+
+在主站创建仅运行用户可读写的 `config/project-catalog.json`，按完整的 `组织/仓库名` 填写人工核对的条目。可先写临时文件再原子替换，重新打开项目页即可生效。定时刷新保留此文件。
+
+```json
+{
+  "ChatArch/Example": {
+    "category": "模板与脚手架",
+    "tags": ["包骨架", "占位"],
+    "summary": "仅保留命令入口，尚无业务实现。",
+    "public": true
+  }
+}
+```
+
+仓库必须先在当前观众的快照中可见。只有明确设置 `public: true` 的条目才允许访客查看注解，发布前需核对摘要与标签。主分类必填且最多 32 字符，标签最多 8 个、每个 24 字符，摘要最多 240 字符。全名大小写不敏感，重复或无效条目忽略。尚未审核的仓库列入「待归类」。没有匹配条目时沿用原有类型分组。
+
+每个仓库按主要用途归入一组。可复用模板标「模板」。ChatArch 的「占位」仅用于空仓、只有骨架或设计方案、功能极弱的示例。用「占位」按钮查看这组项目，或在标签菜单中选「排除占位」。仓库更名、转移、开放访问或补齐功能后，应重新审核条目。标签只影响工作台，不写入 GitHub。
+
+打开 `/projects?org=ChatArch&view=category&tag=占位` 可直达相应分组。可选的 `category` 参数按用途筛选。搜索在浏览器内完成，最近提交、PR-issue、分类与一览表共享条件。PR-issue 只统计有待办的仓库。一览表仍保留采集器判定的项目类型。
+
 ## 订阅与浏览器额度
 
 在主站 `config/resource-subscriptions.yml` 的 `sources` 中启用 `azure-student-credit` 或 `openai-api-credit`，为每个来源指定与 ChatBrowser 一致的 `id`。单独配置的 ChatBrowser 每天将结果写入 `private/<type>/<id>.browser.json`。Azure for Students 也支持有日期的手工余额 `private/azure-student-credit/<id>.json`。工作台保留供应商余额日期，显示最近变化和采集错误。浏览器读数超过 36 小时未成功更新时标记为过期。
