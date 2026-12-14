@@ -283,6 +283,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../workbench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    个人工作台
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../quickstart/" class="md-nav__link">
         
   
@@ -395,6 +422,17 @@
       目录
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#github" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        多个 GitHub 组织
+      
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#_2" class="md-nav__link">
@@ -534,6 +572,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#github" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        多个 GitHub 组织
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -577,6 +626,38 @@
 
 <h1 id="_1">项目页与同址可选登录</h1>
 <p>项目页的全量 inventory 是<strong>服务端私有输入</strong>。只有源行的 <code>private</code> 值是字面布尔 <code>false</code> 才能投影为访客项目；<code>true</code> 和缺失/畸形都不能进入访客视图。公开仓库的 URL 也要经过允许字段和外部 HTTPS 校验，不能仅按 CSS/JS 隐藏私有行。</p>
+<h2 id="github">多个 GitHub 组织</h2>
+<p>组织名用英文逗号分隔。保留原组织在首位，后续组织只采集元数据。各组织复用现有 GitHub 凭据，分别计算仓库数量上限。</p>
+<div class="highlight"><pre><span></span><code>chatglance<span class="w"> </span>projects<span class="w"> </span>collect<span class="w"> </span>--owner<span class="w"> </span>ChatArch,OmniCAS<span class="w"> </span>--output<span class="w"> </span>~/.chatarch/glance/staging/projects.json
+chatglance<span class="w"> </span>refresh<span class="w"> </span>projects<span class="w"> </span>--projects-owner<span class="w"> </span>ChatArch,OmniCAS<span class="w"> </span>--no-restart
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>输入</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>采集用 <code>--owner</code>，刷新用 <code>--projects-owner</code></td>
+<td>优先使用显式参数，其次是进程及 ChatEnv 配置的 <code>CHATGLANCE_PROJECTS_OWNER</code>。忽略大小写去重，保留首次出现的顺序。</td>
+</tr>
+<tr>
+<td>定时刷新</td>
+<td>在当前配置中填写同一字段。未指定组织时，刷新沿用上次快照的 <code>source.owner</code>，主站最终回退到 ChatArch。Python 可用 <code>RefreshOptions(owner="ChatArch,OmniCAS")</code>。</td>
+</tr>
+<tr>
+<td>采集用 <code>--limit</code></td>
+<td>每个组织默认最多 500 个仓库。多组织采集时，任一组织列表失败或为空会保留上一次项目快照。</td>
+</tr>
+<tr>
+<td><code>--actual-cli-tree</code></td>
+<td>定时刷新默认启用。只通过 uvx 探测首个组织已发布的 CLI。仅采集元数据可指定 <code>--no-actual-cli-tree</code>。</td>
+</tr>
+</tbody>
+</table>
+<p>在视图上方选择<strong>全部</strong>、<strong>ChatArch</strong> 或 <strong>OmniCAS</strong>，最近提交、PR 和 Issue、分类、一览表及汇总会同步切换。服务端分别计算访客和登录用户的组织选项及数量。只有一个可见组织时保留原布局。仓库及详情显示 <code>组织/仓库</code>。指定分类和网页链接时请同时填写 <code>name</code> 和 <code>full_name</code>。旧的裸名记录归原快照的组织，缺省为 ChatArch。只有 ChatArch 仓库自动生成候选文档链接。</p>
 <h2 id="_2">同一页面的两个服务端布局</h2>
 <p>维护版 ChatArch/glance 0.2.0（不依赖新 Go 特性时兼容维护版 0.1.0）提供 <code>public: true</code> 与 <code>authenticated-columns</code>：有效会话时服务端以认证列<strong>替换</strong>普通 <code>columns</code>。访客只读普通列；其它页面默认仍需认证。官方 Glance v0.8.5 无此能力；必须使用审查过的本地归档、显式 SHA256 与精确维护版 <code>--version</code> 校验，不能只升级 Python 包。</p>
 <table>

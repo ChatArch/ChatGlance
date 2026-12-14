@@ -283,6 +283,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../workbench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal workbench
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../quickstart/" class="md-nav__link">
         
   
@@ -395,6 +422,17 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#multiple-github-organizations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multiple GitHub organizations
+      
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#two-server-side-layouts-at-the-same-path" class="md-nav__link">
@@ -534,6 +572,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#multiple-github-organizations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multiple GitHub organizations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#two-server-side-layouts-at-the-same-path" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -577,6 +626,38 @@
 
 <h1 id="projects-and-single-origin-optional-login">Projects and single-origin optional login</h1>
 <p>The full project inventory is <strong>private server-side input</strong>. Only source rows whose <code>private</code> field is literally boolean <code>false</code> may appear to guests. <code>true</code>, absent, and malformed flags must not. Public row URLs still pass an explicit field allowlist and external HTTPS checks. Never rely on CSS/JS to hide private rows.</p>
+<h2 id="multiple-github-organizations">Multiple GitHub organizations</h2>
+<p>Use a comma-separated list of GitHub logins. The first login keeps existing CLI probes. Additional organizations only contribute metadata. Each request uses the existing GitHub credential and applies the repository limit independently to each owner.</p>
+<div class="highlight"><pre><span></span><code>chatglance<span class="w"> </span>projects<span class="w"> </span>collect<span class="w"> </span>--owner<span class="w"> </span>ChatArch,OmniCAS<span class="w"> </span>--output<span class="w"> </span>~/.chatarch/glance/staging/projects.json
+chatglance<span class="w"> </span>refresh<span class="w"> </span>projects<span class="w"> </span>--projects-owner<span class="w"> </span>ChatArch,OmniCAS<span class="w"> </span>--no-restart
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--owner</code> for collect, <code>--projects-owner</code> for refresh</td>
+<td>Override <code>CHATGLANCE_PROJECTS_OWNER</code> in the process and then the typed profile. Duplicate logins are folded case-insensitively in first-seen order.</td>
+</tr>
+<tr>
+<td>Scheduled refresh</td>
+<td>Configure the same profile field. With no override, refresh reuses the snapshot's <code>source.owner</code>. Main-site defaults fall back to ChatArch. The Python API accepts <code>RefreshOptions(owner="ChatArch,OmniCAS")</code>.</td>
+</tr>
+<tr>
+<td><code>--limit</code> for collect</td>
+<td>Defaults to 500 per owner. If any multi-owner GitHub listing fails or returns no rows, the project refresh keeps the previous snapshot.</td>
+</tr>
+<tr>
+<td><code>--actual-cli-tree</code></td>
+<td>On by default for scheduled refresh. Only the first owner's released CLI packages run through uvx. Use <code>--no-actual-cli-tree</code> for metadata only.</td>
+</tr>
+</tbody>
+</table>
+<p>Select <strong>全部</strong>, <strong>ChatArch</strong> or <strong>OmniCAS</strong> above the views. Recent pushes, open PRs and issues, categories, table and totals follow the selection. The server derives choices and counts separately for each audience. A single visible owner keeps the original layout. The table and details identify each repository as <code>owner/name</code>. Use <code>full_name</code> alongside <code>name</code> for reviewed category and Web overrides. Legacy unqualified rows use the original snapshot owner, defaulting to ChatArch. Only ChatArch receives automatic documentation candidates.</p>
 <h2 id="two-server-side-layouts-at-the-same-path">Two server-side layouts at the same path</h2>
 <p>The maintained ChatArch/glance 0.2.0 binary (compatible maintained 0.1.0 without new Go features) supplies <code>public: true</code> and <code>authenticated-columns</code>: with a valid session, Glance <strong>replaces</strong> ordinary <code>columns</code> server-side. Guests read only ordinary columns; other pages remain auth-required by default. Official Glance v0.8.5 lacks this capability. Require a reviewed local archive, explicit SHA256 and exact maintained <code>--version</code>; upgrading only Python is insufficient.</p>
 <table>

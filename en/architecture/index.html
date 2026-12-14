@@ -283,6 +283,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../workbench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal workbench
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../quickstart/" class="md-nav__link">
         
   
@@ -598,7 +625,7 @@
 
 
 <h1 id="architecture-and-capability-boundaries">Architecture and capability boundaries</h1>
-<p>ChatGlance is a Python package and CLI. Glance is the Go server that reads YAML and handles authentication, pages, and APIs. There is no separate Python session or second public site.</p>
+<p>The main runtime selects its web host through <code>config/workbench.json</code>. The <a href="../workbench/">personal workbench</a> uses ChatLogin and serves snapshots by access level in Python. The diagram below covers Go Glance deployments, where the Go service reads YAML and handles authentication, pages and APIs.</p>
 <div class="highlight"><pre><span></span><code>Reviewed inventory / runtime snapshots
         │  explicit ChatGlance collection, projection, rendering
         ▼

@@ -14,7 +14,7 @@
       
       
       
-        <link rel="next" href="quickstart/">
+        <link rel="next" href="workbench/">
       
       
         
@@ -291,6 +291,33 @@
   
   
     <li class="md-nav__item">
+      <a href="workbench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal workbench
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="quickstart/" class="md-nav__link">
         
   
@@ -485,7 +512,7 @@
 
 
 <h1 id="chatglance-start-with-your-task">ChatGlance: start with your task</h1>
-<p>ChatGlance <strong>generates configuration and supports operations</strong> for Glance dashboards; it is not a web server. It produces project, server, website-service, and account pages for an existing Glance instance. Choose your task rather than reading a monolithic CLI tree:</p>
+<p>Choose the <a href="workbench/">Python workbench</a> for ChatLogin, personal pages, subscriptions and read-only Server access. Go Glance deployments can use ChatGlance to generate project, server, site and subscription pages.</p>
 <div class="grid cards">
 <ul>
 <li>
@@ -511,7 +538,7 @@
 </ul>
 </div>
 <div class="admonition warning">
-<p class="admonition-title">Required Glance capability</p>
+<p class="admonition-title">Glance requirements for Go deployments</p>
 <p>Official Glance v0.8.5 <strong>does not</strong> implement the <code>public</code> pages and server-side <code>authenticated-columns</code> selection described here. Use a separately reviewed maintained ChatArch/glance binary with explicit archive SHA256 and exact <code>--version</code> (0.2.0 preferred; compatible 0.1.0 when no new Go feature is needed). Do not assume a release checksum file exists. Installing Python does not replace a running server; validate configuration, guest access, login and logout before cutover.</p>
 </div>
 <p>Choose a workflow in <a href="quickstart/">Quickstart</a>; deployment and rollback boundaries are covered in <a href="operations/">Refresh and operations</a>.</p>
