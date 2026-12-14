@@ -31,7 +31,11 @@
 
 ## Local gates
 
+Use Python 3.10 or newer. Install the Web and Server extras together so the workbench tests use ChatLogin, HTTPX and the stable ChatServe integration.
+
 ```bash
+python -m pip install -e '.[dev,docs,aliyun,web,server]'
+python -m pip check
 python -m pytest -q
 python -m build
 python -m twine check dist/*

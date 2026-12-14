@@ -650,8 +650,142 @@ def _render_quota_windows(profile: dict[str, Any]) -> str:
     return "".join(rendered)
 
 
+_CREDIT_WARNINGS = {
+    "auth_required": "登录已失效，请在采集用的 Chrome 中打开官方余额页重新登录。",
+    "account_mismatch": "账号或订阅不匹配，请在 Chrome 中核对登录账号。",
+    "invalid_data": "无法核验余额数据，请检查官方余额页和采集扩展。",
+    "network_error": "暂时无法访问余额页，请检查网络。",
+    "timeout": "加载余额页超时，请稍后重试。",
+    "browser_error": "浏览器采集失败，请检查 Chrome 和采集扩展。",
+    "overdue": "超过 36 小时未成功采集，请检查 Chrome 和采集扩展。",
+}
+
+
+def _render_credit(resource: dict[str, Any], *, today: date) -> str:
+    from .resource_subscriptions import OPENAI_TYPE, credit_fields, credit_usd
+
+    pro = resource.get("type") == OPENAI_TYPE
+    if pro:
+        anchor = "openai-api-credit"
+        title = "ChatGPT Pro · API 赠金"
+        balance_url = "https://platform.openai.com/settings/organization/billing/credit-grants"
+        usage_url = "https://platform.openai.com/usage"
+    else:
+        anchor = "azure-for-students"
+        title = "Azure for Students"
+        balance_url = "https://www.microsoftazuresponsorships.com/Balance"
+        usage_url = "https://www.microsoftazuresponsorships.com/Usage"
+    plan = ""
+    if pro and "monthly_usd" in resource:
+        try:
+            expected = credit_usd(resource["monthly_usd"])
+            if expected > 0:
+                amount = f"{expected:,.2f}".rstrip("0").rstrip(".")
+                plan = f'<p class="limit-muted">每月赠金 ${amount}（Pro）· 计划额度</p>'
+        except ValueError:
+            pass
+
+    try:
+        credit = credit_fields(resource)
+        if credit["observed_on"] > today:
+            credit = None
+    except ValueError:
+        credit = None
+    browser = pro or resource.get("browser") is True
+    state = text_value(resource.get("status")) if browser else "manual"
+    if browser and (state not in (*_CREDIT_WARNINGS, "ok", "pending") or (state == "ok" and not credit)):
+        state = "invalid_data"
+    status = ""
+    if browser:
+        success = resource.get("last_successful_at")
+        checked = resource.get("checked_at")
+        timings = ["Chrome 自动采集"]
+        if state == "pending":
+            timings.append("尚未同步")
+        elif state not in {"ok", "overdue"} and checked:
+            timings.append("上次尝试 " + _fmt_reset(checked))
+        if success:
+            timings.append("上次成功 " + _fmt_reset(success))
+        status = f'<p class="limit-muted">{html_text(" · ".join(timings))}</p>'
+        if state in _CREDIT_WARNINGS:
+            retained = (" 显示上次成功值。" if success else " 显示人工核对值。") if credit else ""
+            status += f'<p class="credit-warning" role="status">{_CREDIT_WARNINGS[state]}{retained}</p>'
+    if credit:
+        summary = _credit_summary(credit, today, browser=browser, comparison=resource.get("comparison"))
+    else:
+        message = "当前余额未知" if pro else "暂无有效余额快照"
+        summary = f'<p class="limit-status-line">{message}</p>'
+
+    return f"""
+<article id="{anchor}" data-sync="{state}" class="codex-account-card site-style-card resource-card credit-card {'openai-credit-card' if pro else 'azure-credit-card'}">
+  <div class="codex-account-card-body">
+    <div class="codex-account-card-head"><h3>{title}</h3></div>
+    {plan}{status}{summary}
+    <div class="credit-links">
+      <a href="{balance_url}" target="_blank" rel="noopener noreferrer">官方余额</a>
+      <a href="{usage_url}" target="_blank" rel="noopener noreferrer">费用明细</a>
+    </div>
+  </div>
+</article>"""
+
+
+def _credit_change(credit: dict, comparison: Any) -> str:
+    from .resource_subscriptions import credit_usd
+
+    if not isinstance(comparison, dict):
+        return ""
+    try:
+        start = date.fromisoformat(comparison["observed_on"])
+        previous = credit_usd(comparison["remaining_usd"])
+    except (KeyError, TypeError, ValueError):
+        return ""
+    end = credit["observed_on"]
+    if not (0 < (end - start).days <= 7 and credit["remaining_usd"] <= previous <= credit["total_usd"]):
+        return ""
+    change = previous - credit["remaining_usd"]
+    label = f"余额减少 ${change:,.2f}" if change else "余额未变"
+    return f'<p class="limit-muted">{start.isoformat()} 至 {end.isoformat()} · {label}</p>'
+
+
+def _credit_summary(credit: dict[str, Any], today: date, *, browser: bool, comparison: Any) -> str:
+    observed, expires = credit["observed_on"], credit["expires_on"]
+    total, remaining = credit["total_usd"], credit["remaining_usd"]
+    days = (expires - today).days
+    countdown = f"还剩 {days} 天" if days > 0 else "今天到期" if days == 0 else "已到期"
+    balance_label = "到期前余额"
+    origin = "" if browser else "人工核对 · "
+    review = " · 待核对" if (today - observed).days >= 7 else ""
+    progress = ""
+    if days >= 0:
+        percent = f"{remaining * 100 / total:.2f}".rstrip("0").rstrip(".")
+        label = f"剩余 {percent}%" if remaining else "已用尽"
+        progress = (
+            f'<div class="limit-progress" role="meter" aria-label="{label}" aria-valuenow="{percent}" '
+            f'aria-valuemin="0" aria-valuemax="100"><span style="width: {percent}%"></span></div>'
+        )
+        balance_label = f"剩余赠金 · {percent}%" if remaining else "已用尽"
+
+    return f"""
+    <p class="limit-muted">{origin}数据截至 {observed.isoformat()}{review}</p>
+    <div class="resource-pack-grid">
+      <div class="resource-package">
+        <div class="usage-row"><span>{balance_label}</span><strong>${remaining:,.2f}</strong></div>
+        {progress}
+        <div class="usage-row"><span>已用</span><strong>${credit['used_usd']:,.2f}</strong></div>
+        <div class="usage-row"><span>总额（美元）</span><strong>${total:,.2f}</strong></div>
+      </div>
+      <div class="resource-package">
+        <div class="reset-row"><span>到期日</span><strong>{expires.isoformat()}</strong></div>
+        <div class="reset-row"><span>赠金有效期</span><strong>{countdown}</strong></div>
+        {_credit_change(credit, comparison)}
+      </div>
+    </div>"""
+
+
 def render_account_limits_html(data: dict[str, Any], *, allow_controls: bool = True) -> str:
-    from .resource_subscriptions import SOURCE_URL
+    from .resource_subscriptions import CREDIT_TYPES, SOURCE_URL
+    from .xmrth import TYPE as XMRTH_TYPE
+    from .xmrth_view import render_xmrth
     normalized = normalize_account_limits_data(data)
     counts = normalized["counts"]
 
@@ -701,6 +835,12 @@ def render_account_limits_html(data: dict[str, Any], *, allow_controls: bool = T
         "network_error": "网络错误，当前用量未知", "invalid_data": "数据异常，当前用量未知",
     }
     for resource in normalized["resources"]:
+        if resource.get("type") == XMRTH_TYPE:
+            resource_cards.append(render_xmrth(resource, now=datetime.now(BEIJING_TIMEZONE)))
+            continue
+        if resource.get("type") in CREDIT_TYPES:
+            resource_cards.append(_render_credit(resource, today=datetime.now(BEIJING_TIMEZONE).date()))
+            continue
         if resource.get("type") != "aliyun-shared-traffic":
             continue
         status = text_value(resource.get("status"))
@@ -815,6 +955,11 @@ def render_account_limits_html(data: dict[str, Any], *, allow_controls: bool = T
 .resource-pack-grid {{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:12px; }}
 .resource-package {{ min-width:0; padding:12px; border:1px solid var(--color-separator); border-radius:12px; }}
 .resource-card .limit-muted {{ overflow-wrap:anywhere; }}
+.credit-card {{ scroll-margin-top:70px; }}
+.credit-card .credit-warning {{ color:var(--color-negative); font-size:13px; border-left:3px solid currentColor; padding:6px 10px; line-height:1.5; background:color-mix(in srgb,currentColor 8%,transparent); }}
+.credit-card .resource-package:first-child .usage-row:first-child strong {{ color:var(--color-primary); font-variant-numeric:tabular-nums; }}
+.resource-card .credit-links {{ display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:10px; font-size:13px; color:var(--color-primary); }}
+.resource-card .credit-links a:hover {{ text-decoration:underline; }}
 .usage-row, .reset-row {{ display: flex; justify-content: space-between; gap: 0.8rem; align-items: baseline; }}
 .usage-row span, .reset-row span {{ color: var(--color-text-subdue); font-size: 0.78rem; }}
 .limit-progress {{ height: 0.56rem; border-radius: 999px; overflow: hidden; margin: 0.5rem 0 0.65rem; background: color-mix(in srgb, var(--color-text-subdue) 18%, transparent); }}

@@ -1,6 +1,6 @@
 # ChatGlance: start with your task
 
-ChatGlance **generates configuration and supports operations** for Glance dashboards; it is not a web server. It produces project, server, website-service, and account pages for an existing Glance instance. Choose your task rather than reading a monolithic CLI tree:
+Choose the [Python workbench](workbench.en.md) for ChatLogin, personal pages, subscriptions and read-only Server access. Go Glance deployments can use ChatGlance to generate project, server, site and subscription pages.
 
 <div class="grid cards" markdown>
 
@@ -30,7 +30,7 @@ ChatGlance **generates configuration and supports operations** for Glance dashbo
 
 </div>
 
-!!! warning "Required Glance capability"
+!!! warning "Glance requirements for Go deployments"
     Official Glance v0.8.5 **does not** implement the `public` pages and server-side `authenticated-columns` selection described here. Use a separately reviewed maintained ChatArch/glance binary with explicit archive SHA256 and exact `--version` (0.2.0 preferred; compatible 0.1.0 when no new Go feature is needed). Do not assume a release checksum file exists. Installing Python does not replace a running server; validate configuration, guest access, login and logout before cutover.
 
 Choose a workflow in [Quickstart](quickstart.md); deployment and rollback boundaries are covered in [Refresh and operations](operations.md).

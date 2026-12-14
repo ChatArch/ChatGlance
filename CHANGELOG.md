@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.5.5 - 2026-12-15
+
+- Add an opt-in personal workbench for the main runtime. ChatLogin isolates sessions by origin. Guests see public projects and bookmarks. Signed-in users can arrange pages and widgets, save notes and links, view the reset calendar and manage subscription controls.
+- Read snapshots directly in the workbench. The existing serve, check, refresh and maintenance commands use the configured runtime. Glance Go and named instances retain their original deployment paths.
+- Mount read-only Server resources, tasks and logs through ChatServe 0.2.2 for the same operator. Set `page.publish: false` in the main server inventory to keep collecting JSON and offline history without publishing the Go page or its controls.
+- Collect projects from multiple owners with comma-separated `--projects-owner` values. Scope category overrides, links, reports and CLI evidence by full repository name. Limit package execution to the first owner and preserve the previous page on failed or empty multi-owner listings.
+- Filter the project table, pushes, triage and categories by organization. Derive guest totals from public rows and place the authenticated refresh control in the multi-owner toolbar. Keep the single-owner layout.
+- Allow a remote HTTPS Gatus service for workbench site snapshots. Remove unregistered monitoring links and keep the previous snapshot on collection failure.
+- Display dated Azure for Students observations and daily ChatBrowser snapshots for Azure and ChatGPT Pro API credits. Show recent changes, failures and overdue checks while retaining the provider date and last verified balance.
+- Add a read-only `chatclash-xmrth` source for the signed-in main workbench. Read the plan, expiry, traffic and daily check-in receipt over SSH. Mark observations older than 90 minutes as stale and leave login and check-in to the remote ChatClash job.
+- Exercise the Web and Server extras in CI on Python 3.10–3.12 and verify the packaged workbench assets and integration imports after wheel installation.
+
 ## 0.5.4 - 2026-11-23
 
 - Publish the reviewed, data-free native-calendar decorator alongside the page update during account refresh. v0.5.3 restored the calendar markup but the refresh pipeline dropped its document head, leaving date markers inactive; add a regression for the complete published config.

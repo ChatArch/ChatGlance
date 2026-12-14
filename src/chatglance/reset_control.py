@@ -76,12 +76,18 @@ def glance_authenticator(runtime_home):
             raise ValueError
     except (OSError, ValueError, TypeError, AttributeError, yaml.YAMLError):
         raise ControlError("Glance 本地登录配置不可用", 503) from None
-    url = f"http://{host}:{port}/account-limits"
+    return _remote_authenticator(f"http://{host}:{port}/account-limits")
+
+
+def _remote_authenticator(url, authority=None):
     opener = build_opener(ProxyHandler({}), _NoRedirect())
 
     def authenticate(cookie):
         try:
-            request = Request(url, headers={"Cookie": cookie} if cookie else {})
+            headers = {"Host": authority} if authority else {}
+            if cookie:
+                headers["Cookie"] = cookie
+            request = Request(url, headers=headers)
             with opener.open(request, timeout=3) as response:
                 return response.status == 200
         except HTTPError as error:
@@ -465,15 +471,26 @@ def make_control_server(
         raise ControlError("控制服务只能监听 IPv4 loopback 或显式私有接口") from None
     if type(port) is not int or not 0 <= port <= 65535:
         raise ControlError("控制服务只能监听 IPv4 loopback 或显式私有接口")
-    app = ControlApp(
-        runtime_home=runtime_home,
-        public_origin=public_origin,
-        home=home,
-        authenticate=authenticate,
-        diagnose=diagnose,
-    )
     from .page_control import PageControlApp, PageControlError, CONTROL_JS, render_page, publish_notes
-    page_app = PageControlApp(runtime_home, public_origin)
+    from .workbench_mode import workbench_config
+    config = workbench_config(runtime_home)
+    apps = {}
+    if config:
+        from .portable import bridge_environment
+        bind = validated_private_host(config["host"])
+        web_port = int(bridge_environment(home=home, environ={})["CHATGLANCE_WEB_PORT"])
+        if public_origin not in config["origins"] or not 1 <= web_port <= 65535:
+            raise ControlError("控制服务与工作台入口不一致")
+    for origin in config["origins"] if config else [public_origin]:
+        authority = urlsplit(origin).netloc
+        check = authenticate
+        if config and not check:
+            check = _remote_authenticator(f"http://{bind}:{web_port}/api/workbench/authorized", authority)
+        apps[authority] = (
+            ControlApp(runtime_home=runtime_home, public_origin=origin, home=home,
+                       authenticate=check, diagnose=diagnose),
+            PageControlApp(runtime_home, origin),
+        )
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -515,7 +532,21 @@ def make_control_server(
                 + '</p><a href="/account-limits" target="_top">返回订阅详情，重新打开小窗</a>',
             )
 
+        def services(self):
+            if not config:
+                return next(iter(apps.values()))
+            hosts = self.headers.get_all("Host", [])
+            if len(hosts) != 1 or hosts[0] not in apps:
+                raise ControlError("无效工作台入口", 403)
+            return apps[hosts[0]]
+
+        def require_module(self, key):
+            if config and (key not in ("account-limits", "projects", "sites")
+                           or key not in config.get("modules", [])):
+                raise ControlError("页面控制未启用", 403)
+
         def check_auth(self):
+            app, _ = self.services()
             cookie = self.headers.get("Cookie", "")
             if not app.authorized(cookie):
                 raise ControlError("请先登录一览台后重新打开小窗", 401)
@@ -529,12 +560,14 @@ def make_control_server(
                         200, '{"status":"ok"}', content_type="application/json"
                     )
                     return
+                app, page_app = self.services()
                 if target.path.startswith("/pages/"):
                     cookie = self.check_auth()
                     if target.path == "/pages/control.js" and not target.query:
                         self.respond(200, CONTROL_JS, content_type="text/javascript; charset=utf-8", csp="default-src 'none'")
                         return
                     query = parse_qs(target.query, max_num_fields=3)
+                    self.require_module(query.get("page", [None])[0])
                     if target.path == "/pages/status" and set(query) in ({"page"}, {"page", "run_id"}) and all(len(value) == 1 for value in query.values()):
                         self.respond(200, json.dumps(page_app.status(query["page"][0], run_id=query.get("run_id", [None])[0])), content_type="application/json")
                         return
@@ -545,6 +578,7 @@ def make_control_server(
                 if target.path != "/":
                     raise ControlError("页面不存在", 404)
                 cookie = self.check_auth()
+                self.require_module("account-limits")
                 query = parse_qs(target.query, max_num_fields=2)
                 if set(query) != {"profile"} or len(query["profile"]) != 1:
                     raise ControlError("请选择账号")
@@ -558,6 +592,7 @@ def make_control_server(
 
         def do_POST(self):
             try:
+                app, page_app = self.services()
                 target = urlsplit(self.path)
                 if target.path in ("/pages/refresh", "/pages/note") and not target.query:
                     cookie = self.check_auth()
@@ -570,6 +605,7 @@ def make_control_server(
                     if any(len(value) != 1 for value in raw.values()):
                         raise ControlError("不接受重复参数")
                     values = {key: value[0] for key, value in raw.items()}
+                    self.require_module(values.get("page") if target.path == "/pages/refresh" else "servers")
                     if target.path == "/pages/refresh":
                         result = page_app.start(values, cookie, self.headers.get("Origin"))
                     else:
@@ -582,6 +618,7 @@ def make_control_server(
                 if target.query or target.path not in ("/toggle", "/use-credit", "/refresh-status"):
                     raise ControlError("操作不存在", 404)
                 cookie = self.check_auth()
+                self.require_module("account-limits")
                 if (
                     self.headers.get("Content-Type", "").split(";")[0]
                     != "application/x-www-form-urlencoded"
@@ -641,7 +678,7 @@ def make_control_server(
         daemon_threads = True
 
     server = Server((host, port), Handler)
-    server.control_app = app
+    server.control_app = apps[urlsplit(public_origin).netloc][0]
     return server
 
 

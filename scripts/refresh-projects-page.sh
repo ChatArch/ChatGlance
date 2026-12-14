@@ -81,6 +81,7 @@ for item in sorted(data.get("repositories", []), key=lambda row: str(row.get("na
     business_commands = [str(command) for command in (tree.get("business_commands") or [])]
     rows.append({
         "name": item.get("name") or "",
+        "full_name": item.get("full_name") or "",
         "category_label": item.get("category_label") or "",
         "category": item.get("category") or "",
         "version": version.get("value") or "",

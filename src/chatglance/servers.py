@@ -276,6 +276,16 @@ def collection_options_from_inventory_config(config: dict[str, Any]) -> dict[str
     return {"timeout": int(timeout), "workers": int(workers)}
 
 
+def publish_server_page(config: dict[str, Any]) -> bool:
+    """Main-runtime presentation policy. Collection is always independent."""
+    page = config.get("page")
+    if page is None:
+        return True
+    if not isinstance(page, dict) or type(page.get("publish", True)) is not bool:
+        raise ValueError("page.publish must be a boolean")
+    return page.get("publish", True)
+
+
 def page_options_from_inventory_config(config: dict[str, Any]) -> dict[str, str]:
     """Return server page display options from the Infra config."""
 

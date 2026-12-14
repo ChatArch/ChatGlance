@@ -615,6 +615,37 @@ def service_action(root, action: str, *, units=(), apply=False) -> dict:
 def runtime_status(root=None, *, live=False, validate=False) -> dict:
     root = runtime_home(root)
     manifest = load_manifest(root, required=False)
+    from .workbench_mode import workbench_config
+    workbench = workbench_config(root)
+    if workbench:
+        from .reset_control import validated_private_host
+        host = validated_private_host(workbench["host"])
+        env = bridge_environment(home=_home(root), environ={})
+        port = int(env["CHATGLANCE_WEB_PORT"])
+        if not 1 <= port <= 65535:
+            raise ValueError("invalid workbench port")
+        accounts = json.loads(env.get("CHATGLANCE_LOGIN_ACCOUNTS", "{}"))
+        result = {"renderer": "workbench", "package_version": __version__, "interpreter": sys.executable,
+                  "runtime_home": str(root), "accounts": len(accounts), "origins": workbench["origins"],
+                  "modules": workbench["modules"], "refresh_pages": workbench.get("refresh_pages"),
+                  "config_sha256": _hash(_bytes(root / "config/workbench.json")), "ports": {"web": port}}
+        if validate:
+            from .workbench import validate_settings
+            validate_settings(home=_home(root), root=root, config=workbench, accounts=accounts)
+            result["config_validated"] = True
+        if live:
+            from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+            from urllib.parse import urlsplit
+            class NoRedirect(HTTPRedirectHandler):
+                def redirect_request(self, *args):
+                    return None
+            for origin in workbench["origins"]:
+                req = Request(f"http://{host}:{port}/healthz", headers={"Host": urlsplit(origin).netloc})
+                with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=3) as response:
+                    if json.loads(response.read(1024)) != {"ok": True, "app": "workbench"}:
+                        raise ValueError("workbench health check failed")
+            result["live"] = True
+        return result
     config_bytes = _bytes(root / "config/glance.yml")
     config = yaml.safe_load(config_bytes) if config_bytes else {}
     auth = config.get("auth") or {}

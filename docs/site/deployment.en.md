@@ -1,14 +1,16 @@
 # Self-contained managed deployment
 
+This page covers Go Glance deployments and read-only named instances. For the main Python service, see the [personal workbench](workbench.en.md).
+
 ## Five layers and compatibility
 
 1. Git-tracked source owns public templates, Python APIs and documentation.
-2. The installed **ChatGlance 0.5.1** wheel owns all executable business logic. No unit points at a checkout.
+2. The installed **ChatGlance 0.5.5** wheel owns all executable business logic. No unit points at a checkout.
 3. A separately maintained **ChatArch/glance chatarch-v0.2.1** binary owns web/login/session handling. The maintained 0.1.0 fork is compatible when no new Go feature is needed; unmodified upstream is not an interchangeable login backend.
 4. Typed ChatEnv owns credentials; its `glance/` runtime owns private configuration, inventories, generated snapshots and verified binaries.
 5. Optional Linux user-systemd units are thin installed-package entrypoints; nginx is separately operator-managed.
 
-The native project overview refresh icon requires `header-controls-url` support from the maintained Go `chatarch-v0.2.1` or newer. Older binaries cannot display this entry. Python and Go versions are independent: deploy the verified Go binary before regenerating pages.
+The multi-owner project toolbar embeds the existing same-origin refresh icon for authenticated users with controls enabled. For single-owner layouts, the native project overview refresh icon requires `header-controls-url` support from the maintained Go `chatarch-v0.2.1` or newer. Older binaries cannot display this entry. Python and Go versions are independent: deploy the verified Go binary before regenerating pages.
 
 The full managed installer remains Linux user-systemd by default. macOS does not reuse the Linux ownership manifest: an operator may supply thin LaunchAgents invoking installed native `chatglance refresh` / `runtime maintain` entrypoints with explicit pages and scheduled policy. The Mac web job uses the canonical `chatarch-glance.service` label and matching `~/Library/LaunchAgents/chatarch-glance.service.plist`, whose `ProgramArguments` must invoke the installed Python `-m chatglance.cli runtime serve --runtime-home <reviewed absolute path>`. On changed content, the package checks this plist and runtime, waits boundedly for bootout before bootstrapping only that job, and requires a stable new launchd PID plus bounded guest-home readiness at the configured web host/port before recording success. A failed bootstrap/readiness check attempts bounded recovery of the same job and still reports the initial failure. No raw signals, generic service manager, or LaunchAgent installation is added. Rendering/init does not require systemd. No automatic release, production migration, service activation, SSH discovery or account redemption occurs on installation. This guide describes operator-authorized actions, not a completed production cutover.
 

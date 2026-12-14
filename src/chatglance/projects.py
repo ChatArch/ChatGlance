@@ -1,4 +1,4 @@
-"""Build Glance project-dashboard pages from ChatArch repository inventory JSON."""
+"""Build Glance project-dashboard pages from GitHub repository inventory JSON."""
 
 from __future__ import annotations
 
@@ -8,10 +8,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal
 
+from .project_identity import repository_owner
 from .urls import safe_external_url
 
 PAGE_NAME = "项目"
 PAGE_SLUG = "projects"
+PROJECT_CONTROL = "/_chatglance/reset-policy/pages/?page=projects&view=icon"
 LEGACY_PAGE_NAMES = {"Projects", "ChatArch Projects", "ChatArch Projects List"}
 
 CATEGORY_LABELS = {
@@ -209,7 +211,7 @@ def _public_text(value: Any) -> str | None:
 def _project_public_row(raw_item: Mapping[str, Any]) -> dict[str, Any] | None:
     """Project one explicitly public row into the complete public row schema."""
 
-    if raw_item.get("private") is not False:
+    if raw_item.get("private") is not False or raw_item.get("visibility", "public") != "public":
         return None
     name = _public_text(raw_item.get("name"))
     if name is None:
@@ -376,15 +378,17 @@ def bookmark_link(item: dict[str, Any], *, url_kind: str = "repo") -> dict[str, 
 def make_overview_groups(data: dict[str, Any]) -> list[dict[str, Any]]:
     counts = data.get("counts") if isinstance(data.get("counts"), dict) else {}
     triage_count = int(counts.get("with_open_prs") or 0) + int(counts.get("with_open_issues") or 0)
+    login = next((repository_owner(row) for row in repositories(data) if repository_owner(row)), "")
+    destination = safe_external_url(f"https://github.com/{login}") if login else "https://github.com"
     generated_at = text_value(data.get("generated_at"), "—")
     return [
         {
             "title": "概览",
             "links": [
-                {"title": "可见仓库", "url": "https://github.com/ChatArch", "description": str(counts.get("visible_repos", len(repositories(data)))), "icon": "si:github"},
-                {"title": "PR-issue", "url": "https://github.com/ChatArch", "description": str(triage_count), "icon": "mdi:source-pull"},
-                {"title": "数据观测时间", "url": "https://github.com/ChatArch", "description": generated_at, "icon": "mdi:clock-outline"},
-                {"title": "生成数据", "url": "https://github.com/ChatArch", "description": "本地生成快照 · 不含凭据", "icon": "mdi:code-json"},
+                {"title": "可见仓库", "url": destination, "description": str(counts.get("visible_repos", len(repositories(data)))), "icon": "si:github"},
+                {"title": "PR-issue", "url": destination, "description": str(triage_count), "icon": "mdi:source-pull"},
+                {"title": "数据观测时间", "url": destination, "description": generated_at, "icon": "mdi:clock-outline"},
+                {"title": "生成数据", "url": destination, "description": "本地生成快照 · 不含凭据", "icon": "mdi:code-json"},
             ],
         }
     ]
@@ -732,7 +736,7 @@ def _sorted_repos_for_table(data: dict[str, Any]) -> list[dict[str, Any]]:
     )
 
 
-def make_table_widget(data: dict[str, Any], *, audience: Audience = "private") -> dict[str, Any]:
+def make_table_widget(data: dict[str, Any], *, audience: Audience = "private", grouped: bool = False) -> dict[str, Any]:
     rows: list[str] = []
     popovers: list[str] = []
     for index, item in enumerate(_sorted_repos_for_table(data)):
@@ -752,9 +756,9 @@ def make_table_widget(data: dict[str, Any], *, audience: Audience = "private") -
         web_url = web["url"] if web else ""
         web_cell = f'<a href="{html_text(web_url)}" target="_blank" rel="noreferrer">网页</a>' if web_url else "—"
         visibility_cell = f'<td>{_visibility_badge(item)}</td>' if audience == "private" else ""
+        row_tag = f'<tr data-org="{int(item["_org"])}">' if grouped else "<tr>"
         rows.append(
-            "<tr>"
-            f'<td>{repository_cell}</td>'
+            f'{row_tag}<td>{repository_cell}</td>'
             f'<td>{_repo_detail_popover_button(detail_id)}</td>'
             f'<td class="num">{int(item.get("open_prs") or 0)}</td>'
             f'<td class="num">{int(item.get("open_issues") or 0)}</td>'
@@ -845,6 +849,143 @@ def make_table_widget(data: dict[str, Any], *, audience: Audience = "private") -
     return {"type": "html", "title": "一览表", "source": source}
 
 
+_BOARD_STYLE = """
+.projects-board { font-variant-numeric: tabular-nums; }
+.projects-board > input { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
+.projects-owner, .projects-views, .projects-stats { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; }
+.projects-owner label, .projects-views label { cursor: pointer; padding: .65rem 1.1rem; }
+.projects-owner label { border: 1px solid var(--color-separator); border-radius: 2rem; }
+.projects-owner label:hover, .projects-views label:hover { color: var(--color-primary); }
+.projects-owner small { padding-left: .6rem; font-size: .9em; }
+.projects-refresh { display: flex; align-items: center; max-width: 100%; }
+.projects-refresh iframe { width: 28px; height: 28px; border: 0; }
+.projects-stats { margin-left: auto; gap: 1.4rem; }
+.projects-stats strong { margin-left: .35rem; color: var(--color-primary); }
+.projects-stats time, .projects-repo small, .projects-repo time { color: var(--color-text-subdue); font-size: .9em; }
+.projects-views { margin: 1.6rem 0 1rem; border-bottom: 1px solid var(--color-separator); }
+.projects-views label { border-bottom: 2px solid transparent; }
+.projects-board .projects-section, .projects-board .projects-table-wrap { display: none; }
+.projects-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,34rem),1fr)); column-gap: 2.8rem; }
+.projects-repo { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: .3rem 1rem; padding: 1rem 0; border-bottom: 1px solid var(--color-separator); }
+.projects-repo a, .projects-repo small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.projects-repo a { color: var(--color-text-highlight); }
+.projects-repo a:hover, .projects-repo b { color: var(--color-primary); }
+.projects-repo time { text-align: right; }
+.projects-section h3 { color: var(--color-primary); padding: 1.5rem 0 .5rem; }
+.projects-board .projects-table td:first-child { overflow-wrap: anywhere; min-width: 15rem; }
+.projects-board .projects-table td:not(:first-child) { white-space: nowrap; }
+.projects-board .projects-detail-head h3 { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .projects-owner, .projects-views { gap: .4rem; }
+  .projects-owner label, .projects-views label { padding: .55rem .8rem; }
+  .projects-stats { width: 100%; margin-top: .9rem; gap: 1rem; }
+  .projects-stats time { margin-left: auto; }
+}
+"""
+
+
+def _multi_owner_widget(
+    data: dict[str, Any], owners: list[str], audience: Audience, *, allow_controls: bool
+) -> dict[str, Any]:
+    """Render one audience's rows once per view, sharing filters and detail popovers."""
+    rows = []
+    positions = {name: i for i, name in enumerate(owners, 1)}
+    for item in repositories(data):
+        login = repository_owner(item)
+        rows.append({**item, "name": f"{login}/{item['name']}" if login else item["name"],
+                     "_org": positions.get(login, 0)})
+    board = {"repositories": rows}
+    for i, item in enumerate(_sorted_repos_for_table(board)):
+        item["_detail"] = f"projects-detail-{i}"
+
+    # Only generated numeric IDs appear in the stylesheet. Labels and values
+    # come exclusively from the already projected rows, never source.owners.
+    rules = [_BOARD_STYLE]
+    radios, filters, tabs, stats = [], [], [], []
+    observed = text_value(data.get("generated_at"), "")[:16].replace("T", " ")
+    for i, name in enumerate(["全部", *owners]):
+        subset = [item for item in rows if not i or item["_org"] == i]
+        counts = _public_project_counts(subset)
+        key = f"projects-owner-{i}"
+        radios.append(f'<input type="radio" name="projects-owner" id="{key}"{" checked" if not i else ""}>')
+        filters.append(f'<label for="{key}">{html_text(name)}<small>{len(subset)}</small></label>')
+        stats.append(
+            f'<div class="projects-stats" data-summary="{i}">'
+            f'<span>PR <strong>{counts["total_open_prs"]}</strong></span>'
+            f'<span>Issue <strong>{counts["total_open_issues"]}</strong></span>'
+            f'<time title="数据观测时间">{html_text(observed)}</time></div>'
+        )
+        rules.extend([
+            f'#{key}:checked ~ .projects-owner [for="{key}"] {{ color: var(--color-primary); border-color: currentColor; background: var(--color-background); }}',
+            f'#{key}:focus-visible ~ .projects-owner [for="{key}"] {{ outline: 2px solid currentColor; }}',
+            f'#{key}:checked ~ * [data-summary]:not([data-summary="{i}"]) {{ display: none; }}',
+        ])
+        if i:
+            rules.append(f'#{key}:checked ~ * [data-org]:not([data-org="{i}"]) {{ display: none; }}')
+
+    # Go's HTML widget has no native bookmark header. Mount the same protected
+    # control exactly once in the toolbar, outside the switchable summaries.
+    if audience == "private" and allow_controls:
+        filters.append(
+            '<span class="projects-refresh"><iframe title="项目手动刷新" '
+            f'src="{html_text(PROJECT_CONTROL)}"></iframe></span>'
+        )
+
+    for i, title in enumerate(("最近提交", "PR-issue", "分类", "一览表")):
+        key = f"projects-view-{i}"
+        target = ".projects-table-wrap" if i == 3 else f".projects-section-{i}"
+        radios.append(f'<input type="radio" name="projects-view" id="{key}"{" checked" if not i else ""}>')
+        tabs.append(f'<label for="{key}">{title}</label>')
+        rules.extend([
+            f'#{key}:checked ~ .projects-views [for="{key}"] {{ color: var(--color-primary); border-color: currentColor; }}',
+            f'#{key}:focus-visible ~ .projects-views [for="{key}"] {{ outline: 2px solid currentColor; }}',
+            f'#{key}:checked ~ {target} {{ display: block; }}',
+        ])
+
+    def listing(items: list[dict[str, Any]], heading: str = "") -> str:
+        parts = []
+        for i in range(len(owners) + 1):
+            n = sum(1 for item in items if not i or item["_org"] == i)
+            if heading and n:
+                parts.append(f'<h3 data-summary="{i}">{html_text(heading)} · {n}</h3>')
+            elif not heading and not n:
+                parts.append(f'<p data-summary="{i}">暂无待处理的 PR 或 Issue</p>')
+        parts.append('<div class="projects-grid">')
+        for item in items:
+            name = html_text(item["name"])
+            url = safe_external_url(item.get("html_url"))
+            link = f'<a href="{html_text(url)}" title="{name}" target="_blank" rel="noreferrer">{name}</a>' if url else name
+            version = version_display(item.get("version"))
+            metrics = []
+            for label, field in (("PR", "open_prs"), ("Issue", "open_issues")):
+                count = int(item.get(field) or 0)
+                metrics.append(f"<b>{label} {count}</b>" if count else f"{label} 0")
+            if version != "—":
+                metrics.append(html_text(version))
+            pushed = safe_date(item.get("pushed_at") or item.get("updated_at"))
+            parts.append(
+                f'<div class="projects-repo" data-org="{item["_org"]}">{link}'
+                f'{_repo_detail_popover_button(item["_detail"])}'
+                f'<small>{" · ".join(metrics)}</small><time>{html_text(pushed)}</time></div>'
+            )
+        return "".join(parts) + "</div>"
+
+    grouped_rows: dict[str, list] = {}
+    for item in sorted_repos(board, "name"):
+        grouped_rows.setdefault(category_key(item), []).append(item)
+    categories = "".join(listing(grouped_rows[key], CATEGORY_LABELS[key]) for key in CATEGORY_ORDER if key in grouped_rows)
+    source = (
+        f'<style>{"".join(rules)}</style><div class="projects-board">{"".join(radios)}'
+        f'<div class="projects-owner" role="group" aria-label="GitHub 组织">{"".join(filters + stats)}</div>'
+        f'<div class="projects-views" role="group" aria-label="项目视图">{"".join(tabs)}</div>'
+        f'<div class="projects-section projects-section-0">{listing(sorted_repos(board, "recent"))}</div>'
+        f'<div class="projects-section projects-section-1">{listing(sorted_repos(board, "triage"))}</div>'
+        f'<div class="projects-section projects-section-2">{categories}</div>'
+        f'{make_table_widget(board, audience=audience, grouped=True)["source"]}</div>'
+    )
+    return {"type": "html", "title": "项目概览", "source": source}
+
+
 def build_projects_page(
     data: dict[str, Any],
     *,
@@ -857,6 +998,11 @@ def build_projects_page(
     if audience not in {"private", "public"}:
         raise ValueError("audience must be `private` or `public`")
     render_data = project_public_inventory(data) if audience == "public" else data
+
+    owners = list(dict.fromkeys(owner for item in repositories(render_data) if (owner := repository_owner(item))))
+    if len(owners) > 1:
+        widget = _multi_owner_widget(render_data, owners, audience, allow_controls=allow_controls)
+        return {"name": page_name, "slug": PAGE_SLUG, "columns": [{"size": "full", "widgets": [widget]}]}
 
     page = {
         "name": page_name,
@@ -880,7 +1026,7 @@ def build_projects_page(
         ],
     }
     if audience == "private" and allow_controls:
-        page["columns"][0]["widgets"][0]["header-controls-url"] = "/_chatglance/reset-policy/pages/?page=projects&view=icon"
+        page["columns"][0]["widgets"][0]["header-controls-url"] = PROJECT_CONTROL
     return page
 
 

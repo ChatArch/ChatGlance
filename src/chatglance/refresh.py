@@ -19,7 +19,9 @@ import yaml
 from chatenv import get_paths
 from .glance_config import replace_projects_page
 from .page_modules import MODULES, render_page
+from .project_identity import repository_key
 from .runtime import restart_user_service, validate_glance_config
+from .workbench_mode import check_workbench_storage, validate_workbench_artifacts, workbench_config, workbench_enabled
 
 PAGE_SPECS = {key: (module.name, module.snapshot, module.page_file) for key, module in MODULES.items()}
 PAGE_KEYS = tuple(PAGE_SPECS)
@@ -37,6 +39,7 @@ class PageUpdate:
     extra_files: dict[str, str] = field(default_factory=dict)
     state_files: dict[str, str] = field(default_factory=dict)
     partial: bool = False
+    snapshot_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -99,6 +102,34 @@ def _refresh_lock(root: Path):
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+def _glance_config(path: Path) -> tuple[str, dict[str, Any]]:
+    if not path.is_file():
+        raise RefreshError("runtime config is missing; configure Glance first")
+    try:
+        text = path.read_text(encoding="utf-8")
+        config = yaml.safe_load(text)
+    except (OSError, UnicodeError, yaml.YAMLError) as exc:
+        raise RefreshError("runtime config is malformed") from exc
+    if not isinstance(config, dict) or not isinstance(config.get("pages"), list):
+        raise RefreshError("runtime config must contain pages")
+    return text, config
+
+
+def _workbench_pages(config: dict, root: Path, collection: CollectionOptions) -> list[str]:
+    if "refresh_pages" in config:
+        pages = config["refresh_pages"]
+        if not isinstance(pages, list) or any(key not in PAGE_KEYS for key in pages):
+            raise RefreshError("invalid workbench refresh_pages")
+        return list(dict.fromkeys(pages))
+    # A stale account snapshot must never opt a scheduled run into reset policies.
+    sources = {
+        "projects": root / "data" / MODULES["projects"].snapshot,
+        "servers": collection.server_inventory or root / "config/server-inventory.yml",
+        "sites": collection.sites_inventory or root / "config/site-services.yml",
+    }
+    return [key for key, path in sources.items() if path.is_file()]
+
+
 def _configured_pages(config: dict[str, Any], root: Path, collection: CollectionOptions) -> list[str]:
     identities = {key: {key, spec[0]} for key, spec in PAGE_SPECS.items()}
     inventory = collection.server_inventory or root / "config/server-inventory.yml"
@@ -140,9 +171,10 @@ def _replace_page(config: dict[str, Any], page: dict[str, Any], *, inventory: di
 
 def _preserve_same_version_trees(data: dict, previous: dict) -> None:
     """Reuse immutable released-version CLI evidence, never another version."""
-    old = {item.get("name"): item for item in previous.get("repositories", [])}
+    from .project_inventory import baseline_repositories
+    old = baseline_repositories(previous)
     for item in data.get("repositories", []):
-        prior = old.get(item.get("name"), {})
+        prior = old.get(repository_key(item), {})
         version = (item.get("version") or {}).get("value")
         cli = item.get("cli") or {}
         prior_cli = prior.get("cli") or {}
@@ -159,14 +191,14 @@ def _preserve_same_version_trees(data: dict, previous: dict) -> None:
 
 def _cli_report(data: dict) -> str:
     output = io.StringIO()
-    fields = ["name", "category_label", "category", "version", "version_source", "entrypoint_count", "entrypoints", "actual_tree_status", "actual_business_command_count", "actual_business_commands", "description"]
+    fields = ["name", "full_name", "category_label", "category", "version", "version_source", "entrypoint_count", "entrypoints", "actual_tree_status", "actual_business_command_count", "actual_business_commands", "description"]
     writer = csv.DictWriter(output, fieldnames=fields, delimiter="\t")
     writer.writeheader()
     for item in sorted(data.get("repositories", []), key=lambda value: str(value.get("name", "")).lower()):
         cli, version = item.get("cli") or {}, item.get("version") or {}
         tree = cli.get("actual_tree") or {}
         commands = cli.get("commands") or []
-        writer.writerow({"name": item.get("name", ""), "category_label": item.get("category_label", ""), "category": item.get("category", ""), "version": version.get("value", ""), "version_source": version.get("source", ""), "entrypoint_count": len(commands), "entrypoints": ",".join(commands), "actual_tree_status": tree.get("status", ""), "actual_business_command_count": tree.get("business_command_count", ""), "actual_business_commands": ",".join(tree.get("business_commands") or []), "description": " ".join(str(item.get("description", "")).split())})
+        writer.writerow({"name": item.get("name", ""), "full_name": item.get("full_name", ""), "category_label": item.get("category_label", ""), "category": item.get("category", ""), "version": version.get("value", ""), "version_source": version.get("source", ""), "entrypoint_count": len(commands), "entrypoints": ",".join(commands), "actual_tree_status": tree.get("status", ""), "actual_business_command_count": tree.get("business_command_count", ""), "actual_business_commands": ",".join(tree.get("business_commands") or []), "description": " ".join(str(item.get("description", "")).split())})
     return output.getvalue()
 
 
@@ -180,10 +212,15 @@ def _collect_page(key: str, root: Path, stage: Path, *, profiles: Sequence[str] 
         from .account_limits import build_account_limits_page
         from .subscriptions import parse_subscriptions, selected_profiles
         from .instances import instance_home
-        from .resource_subscriptions import load_resource_config, collect_resources, fetch_aliyun_shared_traffic
+        from . import xmrth
+        from .resource_subscriptions import (
+            CREDIT_TYPES, SOURCE_TYPE, load_resource_config, collect_resources, fetch_aliyun_shared_traffic,
+        )
         # This file belongs to one runtime. Named instances never inherit the
         # main runtime's cloud source or any default ChatGlance profile flag.
         resource_sources = [] if instance else load_resource_config(root / "config/resource-subscriptions.yml")
+        if any(s["enabled"] and s["type"] == xmrth.TYPE for s in resource_sources) and not workbench_enabled(root):
+            raise RefreshError("ChatClash subscription requires the signed-in workbench")
         bound_home = instance_home(root) if instance else None
         settings = collection_settings(home=bound_home, env_profile=instance.env_profile if instance else None)
         selected = selected_profiles(settings, explicit=instance.accounts if instance else profiles,
@@ -212,11 +249,11 @@ def _collect_page(key: str, root: Path, stage: Path, *, profiles: Sequence[str] 
                       if isinstance(row, dict) and row.get("kind") == "codex"]
             cloud = collect_resources(resource_sources, previous.get("resources", []),
                                       fetch_aliyun_shared_traffic,
-                                      now=datetime.now(timezone.utc).isoformat())
+                                      now=datetime.now(timezone.utc).isoformat(), private_dir=root / "private")
             data["resources"] = legacy + cloud
         partial = bool(data.get("refresh_status", {}).get("failed_count")) or data.get("codex_reset", {}).get("status") not in {"ok", "skipped"}
         partial = partial or any(row.get("status") not in {"ok", "empty"}
-                                 for row in data.get("resources", []) if row.get("type") == "aliyun-shared-traffic")
+                                 for row in data.get("resources", []) if row.get("type") in (SOURCE_TYPE, xmrth.TYPE, *CREDIT_TYPES))
         return PageUpdate(key, data, render_page(key, data, allow_controls=instance is None), partial=partial)
     if key == "sites":
         from .sites import load_sites_inventory, apply_gatus_status, build_sites_page
@@ -225,13 +262,23 @@ def _collect_page(key: str, root: Path, stage: Path, *, profiles: Sequence[str] 
         data = (load_sites_inventory(inventory_path, env_profile=instance.env_profile, home=instance_home(root))
                 if instance else load_sites_inventory(inventory_path))
         database = collection.gatus_db if instance else collection.gatus_db or root.parent / "uptime-gatus/data/gatus.db"
-        if database is not None and database.exists():
+        monitor = (workbench_config(root) or {}).get("uptime_origin") if not instance else None
+        if monitor and collection.gatus_db is None:
+            from .sites import apply_remote_status
+            data = apply_remote_status(data, monitor)
+        elif database is not None and database.exists():
             data = apply_gatus_status(data, database)
         return PageUpdate(key, data, render_page(key, data, allow_controls=instance is None))
     if key == "servers":
-        from .servers import (load_server_inventory_config, aliases_from_inventory_config, collection_options_from_inventory_config, host_connection_overrides_from_inventory_config, collect_server_status, apply_server_inventory_config, page_options_from_inventory_config, build_servers_page, server_status_regressions)
+        from .servers import (
+            load_server_inventory_config, aliases_from_inventory_config, collection_options_from_inventory_config,
+            host_connection_overrides_from_inventory_config, collect_server_status, apply_server_inventory_config,
+            page_options_from_inventory_config, build_servers_page, server_status_regressions, publish_server_page,
+        )
         from .server_cache import LAST_GOOD_RELATIVE, dump_last_good, prepare_server_refresh
         inventory = load_server_inventory_config(collection.server_inventory or root / "config/server-inventory.yml")
+        display = page_options_from_inventory_config(inventory)
+        snapshot_only = instance is None and not publish_server_page(inventory)
         aliases = aliases_from_inventory_config(inventory)
         if not aliases:
             raise RefreshError("no configured servers")
@@ -244,12 +291,15 @@ def _collect_page(key: str, root: Path, stage: Path, *, profiles: Sequence[str] 
         data = cache_plan.snapshot
         from .page_control import overlay_notes
         partial = bool(data.get("count")) and int(data.get("online", 0)) < int(data.get("count", 0))
+        if snapshot_only:
+            # Keep only the identity needed to withdraw an existing page.
+            page = {"name": display["page_name"], "slug": display["page_slug"]}
+        else:
+            page = build_servers_page(overlay_notes(root, data), allow_controls=instance is None, **display)
         return PageUpdate(
-            key,
-            data,
-            build_servers_page(overlay_notes(root, data), allow_controls=instance is None, **page_options_from_inventory_config(inventory)),
+            key, data, page,
             state_files={str(LAST_GOOD_RELATIVE): dump_last_good(cache_plan.last_good)},
-            partial=partial,
+            partial=partial, snapshot_only=snapshot_only,
         )
     from .project_inventory import RefreshOptions, refresh_project_inventory
     from .projects import build_projects_page
@@ -281,10 +331,16 @@ def _restart(service: str, runtime_home: Path) -> None:
     restart_user_service(service, runtime_home)
 
 
-def _publish(root: Path, stage: Path, payloads: dict[Path, str], *, instance: bool = False) -> str | None:
+def _publish(root: Path, stage: Path, payloads: dict[Path, str], *, instance: bool = False,
+             workbench: bool = False) -> str | None:
+    if workbench:
+        check_workbench_storage(root)
+        if any(path.is_symlink() or path.parent not in (root / "data", root / "private")
+               for path in payloads):
+            raise RefreshError("unsafe workbench publication path")
     changed = {}
     for path, text in payloads.items():
-        private_state = path == root / "private" or root / "private" in path.parents
+        private_state = workbench or path == root / "private" or root / "private" in path.parents
         unsafe_private_mode = path.exists() and private_state and path.stat().st_mode & 0o777 != 0o600
         if not path.exists() or path.read_text(encoding="utf-8") != text or unsafe_private_mode:
             changed[path] = text
@@ -300,11 +356,11 @@ def _publish(root: Path, stage: Path, payloads: dict[Path, str], *, instance: bo
         if path.exists():
             saved[path] = backup / str(index)
             shutil.copy2(path, saved[path])
-            if path == root / "config/glance.yml":
+            if workbench or path == root / "config/glance.yml":
                 saved[path].chmod(0o600)
         temporary = stage / f"publish-{index}"
         temporary.write_text(text, encoding="utf-8")
-        private_state = path == root / "private" or root / "private" in path.parents
+        private_state = workbench or path == root / "private" or root / "private" in path.parents
         temporary.chmod(0o600 if path == root / "config/glance.yml" or private_state else path.stat().st_mode & 0o777 if path.exists() else 0o600)
         prepared[path] = temporary
     (backup / "manifest.json").write_text(json.dumps({str(path.relative_to(root)): saved[path].name if path in saved else None for path in changed}, indent=2), encoding="utf-8")
@@ -424,21 +480,22 @@ def refresh_runtime(runtime_home: str | Path | None = None, pages: Sequence[str]
         journal_finished = True
 
     try:
-        if not config_path.is_file():
-            raise RefreshError("runtime config is missing; configure Glance first")
-        try:
-            initial = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, yaml.YAMLError) as exc:
-            raise RefreshError("runtime config is malformed") from exc
-        if not isinstance(initial, dict) or not isinstance(initial.get("pages"), list):
-            raise RefreshError("runtime config must contain pages")
-        if instance:
-            verify_config_pages(root, instance)
-        if not selected:
-            try:
-                selected = _configured_pages(initial, root, collection)
-            except Exception as exc:
-                raise RefreshError("configured page discovery failed") from exc
+        workbench = workbench_config(root) if instance is None else None
+        if workbench is not None:
+            check_workbench_storage(root)
+            restart = False
+            restart_status = "disabled"
+            if not selected:
+                selected = _workbench_pages(workbench, root, collection)
+        else:
+            _, initial = _glance_config(config_path)
+            if instance:
+                verify_config_pages(root, instance)
+            if not selected:
+                try:
+                    selected = _configured_pages(initial, root, collection)
+                except Exception as exc:
+                    raise RefreshError("configured page discovery failed") from exc
         if not selected:
             raise RefreshError("no configured generated pages to refresh")
         result["reset_execution"] = scheduled and instance is None and "account-limits" in selected
@@ -447,11 +504,14 @@ def refresh_runtime(runtime_home: str | Path | None = None, pages: Sequence[str]
         from .instances import instance_home
         history_settings(home=instance_home(root) if instance else None,
                          env_profile=instance.env_profile if instance else None)
-        if not validator.is_file():
+        if workbench is None and not validator.is_file():
             raise RefreshError("Glance validator is missing; pass --glance-bin")
         phase = "lock"
         with _refresh_lock(root) as lock_path:
             history.acquired(journal_id, lock_path)
+            if instance is None and workbench_config(root) != workbench:
+                phase = "config_changed"
+                raise RefreshError("runtime config changed before collection; retry refresh")
             phase = "collection"
             staging = root / "staging"
             staging.mkdir(parents=True, exist_ok=True)
@@ -495,20 +555,32 @@ def refresh_runtime(runtime_home: str | Path | None = None, pages: Sequence[str]
 
                 # Rebase onto the latest config so unrelated edits made during
                 # collection are retained, then reject a validation race.
-                before = config_path.read_text(encoding="utf-8")
-                config = yaml.safe_load(before)
-                if not isinstance(config, dict) or not isinstance(config.get("pages"), list):
-                    raise RefreshError("runtime config must contain pages")
+                before, config = _glance_config(config_path) if workbench is None else (None, None)
                 if instance:
                     verify_config_pages(root, instance)
                 payloads = {}
+                snapshot_only = True
                 for update in updates:
-                    _replace_page(config, update.page,
-                                  inventory=update.data if update.key == "projects" else None,
-                                  account_data=update.data if update.key == "account-limits" else None)
                     _, data_name, page_name = PAGE_SPECS[update.key]
-                    payloads[root / "data" / data_name] = json.dumps(update.data, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-                    payloads[root / "data" / page_name] = yaml.safe_dump(update.page, allow_unicode=True, sort_keys=False)
+                    payloads[root / "data" / data_name] = json.dumps(
+                        update.data, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=workbench is None,
+                    ) + "\n"
+                    if update.snapshot_only and config is not None:
+                        previous_count = len(config["pages"])
+                        config["pages"] = [
+                            old for old in config["pages"]
+                            if old.get("slug") != update.page["slug"]
+                            and (old.get("slug") or old.get("name") != update.page["name"])
+                        ]
+                        if len(config["pages"]) != previous_count:
+                            snapshot_only = False
+                    elif not update.snapshot_only:
+                        snapshot_only = False
+                        if config is not None:
+                            _replace_page(config, update.page,
+                                          inventory=update.data if update.key == "projects" else None,
+                                          account_data=update.data if update.key == "account-limits" else None)
+                        payloads[root / "data" / page_name] = yaml.safe_dump(update.page, allow_unicode=True, sort_keys=False)
                     for name, text in update.extra_files.items():
                         payloads[root / "data" / name] = text
                     for relative, text in update.state_files.items():
@@ -516,20 +588,27 @@ def refresh_runtime(runtime_home: str | Path | None = None, pages: Sequence[str]
                         if relative_path.is_absolute() or ".." in relative_path.parts:
                             raise RefreshError("state payload path escaped runtime home")
                         payloads[root / relative_path] = text
-                payloads[config_path] = yaml.safe_dump(config, allow_unicode=True, sort_keys=False)
-                candidate = stage / "glance.yml"
-                candidate.write_text(payloads[config_path], encoding="utf-8")
-                candidate.chmod(0o600)
                 phase = "validation"
                 validation_status = "failed"
                 history.checkpoint(journal_id, pages=rows, collection="completed", validation="running")
                 try:
-                    validate_glance_config(validator, candidate)
+                    if config is None:
+                        for update in updates:
+                            validate_workbench_artifacts(
+                                update.key, update.data, None if update.snapshot_only else update.page,
+                            )
+                    else:
+                        payloads[config_path] = before if snapshot_only else yaml.safe_dump(config, allow_unicode=True, sort_keys=False)
+                        candidate = stage / "glance.yml"
+                        candidate.write_text(payloads[config_path], encoding="utf-8")
+                        candidate.chmod(0o600)
+                        validate_glance_config(validator, candidate)
                 except Exception as exc:
                     raise RefreshError("candidate validation failed; live artifacts unchanged") from exc
                 validation_status = "passed"
                 history.checkpoint(journal_id, pages=rows, collection="completed", validation="passed")
-                if config_path.read_text(encoding="utf-8") != before:
+                if ((instance is None and workbench_enabled(root) != (workbench is not None))
+                        or (before is not None and config_path.read_text(encoding="utf-8") != before)):
                     phase = "config_changed"
                     raise RefreshError("runtime config changed during validation; retry refresh")
                 phase = "publication"
@@ -538,7 +617,10 @@ def refresh_runtime(runtime_home: str | Path | None = None, pages: Sequence[str]
                     journal_id, pages=rows, collection="completed", validation="passed",
                     publication="running", changed=None, published=None,
                 )
-                result["backup_dir"] = _publish(root, stage, payloads, **({"instance": True} if instance is not None else {}))
+                options = {"instance": True} if instance is not None else {}
+                if workbench is not None:
+                    options["workbench"] = True
+                result["backup_dir"] = _publish(root, stage, payloads, **options)
                 result["changed"] = result["backup_dir"] is not None
                 result["published"] = result["changed"]
                 publication_status = "published" if result["changed"] else "unchanged"
@@ -548,7 +630,7 @@ def refresh_runtime(runtime_home: str | Path | None = None, pages: Sequence[str]
                     published=bool(result["published"]),
                     backup_id=Path(result["backup_dir"]).name if result["backup_dir"] else None,
                 )
-                if result["changed"] and restart:
+                if result["changed"] and restart and not snapshot_only:
                     phase = "restart"
                     restart_status = "failed"
                     history.checkpoint(

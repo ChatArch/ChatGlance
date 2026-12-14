@@ -1,16 +1,23 @@
 """Read-only, runtime-scoped resource observations independent of CRS subscriptions."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 import hashlib
+import json
 import re
 from typing import Any, Callable
 
 import yaml
 
+from . import xmrth
+from .timestamps import parse_observation_time
+
 SOURCE_TYPE = "aliyun-shared-traffic"
+AZURE_TYPE = "azure-student-credit"
+OPENAI_TYPE = "openai-api-credit"
+CREDIT_TYPES = (AZURE_TYPE, OPENAI_TYPE)
 SOURCE_URL = "https://help.aliyun.com/zh/user-center/developer-reference/api-bssopenapi-2017-12-14-queryresourcepackageinstances"
 _ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,47}\Z")
 _PROFILE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,47}\Z")
@@ -30,7 +37,10 @@ def _strict_bool(loader: _StrictLoader, node: yaml.Node) -> bool:
 
 
 def _unique_mapping(loader: _StrictLoader, node: yaml.Node) -> dict:
-    pairs = loader.construct_pairs(node, deep=True)
+    return _unique_pairs(loader.construct_pairs(node, deep=True))
+
+
+def _unique_pairs(pairs: list[tuple]) -> dict:
     result = {}
     for key, value in pairs:
         if key in result:
@@ -64,17 +74,177 @@ def load_resource_config(path: Path) -> list[dict[str, Any]]:
     result = []
     seen = set()
     for item in raw["sources"]:
-        if (not isinstance(item, dict) or set(item) != {"id", "type", "enabled", "profile"}
-                or not isinstance(item["id"], str) or not _ID.fullmatch(item["id"])
-                or item["id"] in seen or item["type"] != SOURCE_TYPE
-                or type(item["enabled"]) is not bool
-                or not isinstance(item["profile"], str) or not _PROFILE.fullmatch(item["profile"])):
+        if (not isinstance(item, dict) or not isinstance(item.get("id"), str)
+                or not _ID.fullmatch(item["id"]) or item["id"] in seen
+                or type(item.get("enabled")) is not bool):
+            raise ValueError("invalid resource subscription source")
+        if item.get("type") == SOURCE_TYPE:
+            if (set(item) != {"id", "type", "enabled", "profile"}
+                    or not isinstance(item["profile"], str) or not _PROFILE.fullmatch(item["profile"])):
+                raise ValueError("invalid shared traffic source")
+        elif item.get("type") == xmrth.TYPE:
+            if set(item) != {"id", "type", "enabled", "ssh_host"} or not xmrth.valid_host(item["ssh_host"]):
+                raise ValueError("invalid ChatClash subscription source")
+        elif item.get("type") == OPENAI_TYPE:
+            if (set(item) - {"id", "type", "enabled", "monthly_usd"}
+                    or ("monthly_usd" in item and credit_usd(item["monthly_usd"]) <= 0)):
+                raise ValueError("invalid API credit source")
+        elif item.get("type") != AZURE_TYPE or set(item) != {"id", "type", "enabled"}:
             raise ValueError("invalid resource subscription source")
         seen.add(item["id"])
         result.append(dict(item))
-    if sum(item["enabled"] for item in result) > 1:
-        raise ValueError("only one shared traffic source is supported")
+    active = [item["type"] for item in result if item["enabled"]]
+    if len(set(active)) != len(active):
+        raise ValueError("only one active resource per type is supported")
     return result
+
+
+def credit_usd(value: Any) -> Decimal:
+    if not isinstance(value, str) or not re.fullmatch(r"(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,2})?", value):
+        raise ValueError("invalid USD amount")
+    return Decimal(value)
+
+
+def credit_fields(row: dict[str, Any]) -> dict[str, Any]:
+    """Parse one provider grant. Usage totals can span multiple grants."""
+    result = {key: credit_usd(row.get(key)) for key in ("total_usd", "remaining_usd")}
+    result["used_usd"] = result["total_usd"] - result["remaining_usd"]
+    if result["total_usd"] <= 0 or result["used_usd"] < 0:
+        raise ValueError("invalid credit balance")
+    for key in ("observed_on", "expires_on"):
+        value = row.get(key)
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+            raise ValueError("invalid credit date")
+        result[key] = date.fromisoformat(value)
+    return result
+
+
+# Retain the original parser name for existing Azure integrations.
+azure_credit_fields = credit_fields
+
+_CREDIT_KEYS = {"total_usd", "remaining_usd", "observed_on", "expires_on"}
+_BROWSER_KEYS = {"schema", "status", "attempted_at", "last_success_at", "balance", "history"}
+_BROWSER_ERRORS = {"auth_required", "account_mismatch", "invalid_data", "network_error", "timeout", "browser_error"}
+_BEIJING = timezone(timedelta(hours=8))
+
+
+def _credit_json(path: Path, limit: int) -> dict:
+    if (path.is_symlink() or not path.is_file() or path.stat().st_size > limit):
+        raise ValueError("invalid credit snapshot file")
+    raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_pairs)
+    if not isinstance(raw, dict):
+        raise ValueError("invalid credit snapshot")
+    return raw
+
+
+def _validate_balance(row: dict, today: date) -> dict:
+    if not isinstance(row, dict) or set(row) != _CREDIT_KEYS:
+        raise ValueError("unexpected credit fields")
+    fields = credit_fields(row)
+    if fields["observed_on"] > min(today, fields["expires_on"]):
+        raise ValueError("invalid credit observation date")
+    return fields
+
+
+def _timestamp(value: str, now: datetime) -> datetime:
+    if not isinstance(value, str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z", value):
+        raise ValueError("invalid browser timestamp")
+    timestamp = parse_observation_time(value)
+    if timestamp > now + timedelta(minutes=5):
+        raise ValueError("future browser timestamp")
+    return timestamp
+
+
+def _browser_credit(raw: dict, now: datetime) -> dict:
+    """Project fixed fields only. Never publish arbitrary native-host messages or full history."""
+    if (set(raw) != _BROWSER_KEYS or type(raw["schema"]) is not int or raw["schema"] != 1
+            or not isinstance(raw["status"], str)
+            or raw["status"] not in _BROWSER_ERRORS | {"ok"}):
+        raise ValueError("invalid browser credit state")
+    attempt = _timestamp(raw["attempted_at"], now)
+    history = raw["history"]
+    if not isinstance(history, list) or len(history) > 90:
+        raise ValueError("invalid credit history")
+    result = {"browser": True, "status": raw["status"], "checked_at": attempt.isoformat().replace("+00:00", "Z")}
+    if raw["balance"] is None:
+        if raw["status"] == "ok" or raw["last_success_at"] is not None or history:
+            raise ValueError("missing browser balance")
+        return result
+
+    success = _timestamp(raw["last_success_at"], now)
+    if success > attempt:
+        raise ValueError("inconsistent browser timestamp")
+    today = success.astimezone(_BEIJING).date()
+    latest = _validate_balance(raw["balance"], today)
+    rows = [_validate_balance(row, today) for row in history]
+    if (not rows or rows[-1] != latest or
+            any(a["observed_on"] >= b["observed_on"] for a, b in zip(rows, rows[1:]))):
+        raise ValueError("inconsistent credit history")
+    # Stop at a renewal, upward adjustment or different total. A calendar
+    # interval is useful even with gaps, but never infer a daily rate.
+    for earlier, later in reversed(list(zip(rows, rows[1:]))):
+        if (earlier["expires_on"] != latest["expires_on"] or earlier["total_usd"] != latest["total_usd"]
+                or earlier["remaining_usd"] < later["remaining_usd"]
+                or (latest["observed_on"] - earlier["observed_on"]).days > 7):
+            break
+        result["comparison"] = {"observed_on": earlier["observed_on"].isoformat(),
+                                "remaining_usd": str(earlier["remaining_usd"])}
+    if raw["status"] == "ok" and now - success > timedelta(hours=36):
+        result["status"] = "overdue"
+    return {**result, **raw["balance"], "last_successful_at": success.isoformat().replace("+00:00", "Z")}
+
+
+def credit_snapshot(source: dict, private_dir: Path | None, now: str, prior: dict) -> dict:
+    """Read the latest ChatBrowser result or fall back to a dated manual balance."""
+    kind = source["type"]
+    result = {"id": source["id"], "type": kind, "status": "invalid_data"}
+    if private_dir is None or kind not in CREDIT_TYPES or not _ID.fullmatch(source["id"]):
+        return result
+    if kind == OPENAI_TYPE:
+        result["browser"] = True
+        if "monthly_usd" in source:
+            result["monthly_usd"] = source["monthly_usd"]
+    folder = private_dir / kind
+    if private_dir.is_symlink() or folder.is_symlink():
+        return result
+    checked = parse_observation_time(now)
+    if checked.tzinfo is None:
+        return result
+    today = checked.astimezone(_BEIJING).date()
+    state = folder / (source["id"] + ".browser.json")
+    cached = (prior.get("type") == kind and prior.get("id") == source["id"]
+              and prior.get("browser") is True and prior.get("status") != "pending")
+    if cached or state.is_symlink() or state.exists():
+        result["browser"] = True
+        try:
+            result.update(_browser_credit(_credit_json(state, 64 * 1024), checked))
+            if "remaining_usd" in result:
+                return result
+        except (OSError, ValueError, RecursionError, OverflowError):
+            # If the sidecar is missing or corrupt, revalidate the same
+            # source's previous successful observation before reusing it.
+            if cached and prior.get("last_successful_at"):
+                try:
+                    success = _timestamp(prior["last_successful_at"], checked)
+                    balance = {key: prior.get(key) for key in _CREDIT_KEYS}
+                    _validate_balance(balance, success.astimezone(_BEIJING).date())
+                    return {**result, **balance, "last_successful_at": success.isoformat().replace("+00:00", "Z")}
+                except (ValueError, OverflowError):
+                    pass
+    elif kind == OPENAI_TYPE:
+        result["status"] = "pending"
+    if kind == OPENAI_TYPE:
+        # A configured plan allowance isn't proof that a grant was issued.
+        return result
+    try:
+        manual = _credit_json(folder / (source["id"] + ".json"), 2048)
+        _validate_balance(manual, today)
+        if not result.get("browser"):
+            result["status"] = "ok"
+        return {**result, **manual}
+    except (OSError, ValueError, RecursionError):
+        return result
 
 
 def _utc_time(value: Any) -> str:
@@ -302,11 +472,18 @@ def _safe_cached(prior: dict, selector: str, source_type: str) -> tuple[list[dic
         return None
 
 
-def collect_resources(sources: list[dict], previous: list[dict], fetch_source: Callable[[dict], list[dict]], *, now: str) -> list[dict]:
+def collect_resources(sources: list[dict], previous: list[dict], fetch_source: Callable[[dict], list[dict]], *,
+                      now: str, private_dir: Path | None = None) -> list[dict]:
     old = {row.get("id"): row for row in previous if isinstance(row, dict)}
     output = []
     for source in sources:
         if not source["enabled"]:
+            continue
+        if source["type"] == xmrth.TYPE:
+            output.append(xmrth.collect(source, old.get(source["id"], {}), now))
+            continue
+        if source["type"] in CREDIT_TYPES:
+            output.append(credit_snapshot(source, private_dir, now, old.get(source["id"], {})))
             continue
         prior = old.get(source["id"], {})
         selector = _selector(source)

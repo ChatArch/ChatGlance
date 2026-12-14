@@ -80,9 +80,11 @@ def register(group):
     @click.option("--runtime-home", type=runtime_path)
     @click.option("--live", is_flag=True, help="Also read bounded owned-unit state and PIDs.")
     def check(runtime_home, live):
-        """Validate Go config and report installed-code, binary and owned-file evidence."""
+        """Validate the selected web runtime and report deployment evidence."""
         from .managed import runtime_status
         result = _emit(runtime_status, runtime_home, live=live, validate=True)
+        if result.get("renderer") == "workbench" and result.get("config_validated"):
+            return
         if not result.get("managed") or not result.get("binary_matches", False) or not result.get("effective_matches") or any(not item["matches"] for item in result["units"].values()):
             raise click.exceptions.Exit(1)
 

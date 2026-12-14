@@ -1,6 +1,8 @@
 # Quickstart: validate before deploying
 
-## Portable local starting point (unreleased)
+For ChatLogin and direct access to snapshots, start with the [Python workbench](workbench.en.md). The following steps prepare a Go dashboard.
+
+## Initialize a local Go dashboard
 
 After installing a wheel containing this feature, run `chatglance runtime paths`, then `chatglance runtime init`; review its loopback home page and empty inventories/snapshots. Install a deliberately selected maintained Go-fork binary with `chatglance runtime install-binary --archive reviewed.tar.gz --sha256 EXPECTED_64_HEX --binary-version chatarch-vX.Y.Z+40_LOWERCASE_HEX` (replace the version with the exact observed output), then render review-only units with `chatglance runtime render-portable --output-dir ./review-units`. `runtime serve` is an explicit operator action. The five separate layers are source, wheel, fork binary, runtime configuration/data and OS entry points. The maintained fork owns optional login; generic upstream binaries do not. See the complete [portable deployment guide](deployment.en.md).
 

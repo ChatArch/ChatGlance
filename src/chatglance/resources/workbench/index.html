@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Glance · 工作台</title>
+  <link rel="icon" href="/workbench-assets/logo.svg">
+  <link rel="stylesheet" href="/workbench-assets/app.css">
+  <link rel="stylesheet" href="/workbench-assets/pages.css">
+  <script src="/workbench-assets/app.js" defer></script>
+  <script src="/workbench-assets/calendar.js" defer></script>
+</head>
+<body>
+  <template id="bootstrap">$payload</template>
+  <template id="calendar">$calendar</template>
+  <aside id="rail"></aside>
+  <div class="desk">
+    <header id="header"></header>
+    <main>
+      <div id="heading"></div>
+      <div id="work-content">$fragment</div>
+    </main>
+  </div>
+  <dialog id="dialog"></dialog>
+  <div id="toast" role="status" hidden></div>
+  <noscript>请启用 JavaScript 以浏览工作台。<a href="/projects">公开项目</a> · <a href="/login">登录</a></noscript>
+</body>
+</html>

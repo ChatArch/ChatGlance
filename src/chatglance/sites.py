@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 import yaml
 
 from .config import site_settings, validate_site_settings
+from .timestamps import parse_observation_time
 
 SITES_PAGE_NAME = "网站服务"
 LEGACY_SITES_PAGE_NAMES = {"Sites", "Website Services", "站点", "网站"}
@@ -392,3 +393,51 @@ def replace_sites_page(
     else:
         pages.insert(insert_after + 1, new_page)
     return updated
+
+
+def apply_remote_status(data: dict, origin: str) -> dict:
+    """Read only the explicitly configured Gatus origin. Never forward credentials or follow redirects."""
+    from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+    from .urls import safe_external_url
+
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, *args):
+            return None
+
+    if not safe_external_url(origin) or origin != "https://" + urlsplit(origin).netloc:
+        raise ValueError("expected an HTTPS monitoring origin")
+    url = origin + "/api/v1/endpoints/statuses?page=1&pageSize=100&results=1"
+    client = build_opener(ProxyHandler({}), NoRedirect())
+    limit = 1024 * 1024
+    with client.open(Request(url, headers={"Accept": "application/json"}), timeout=6) as response:
+        raw = response.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("monitoring response too large")
+    endpoints = json.loads(raw)
+    if not isinstance(endpoints, list) or not endpoints:
+        raise ValueError("monitoring results unavailable")
+    by_name = {e["name"]: e for e in endpoints if isinstance(e, dict)
+               and e.get("group") == DEFAULT_GATUS_GROUP and isinstance(e.get("name"), str)}
+    updated = deepcopy(data)
+    matches = 0
+    for site in updated["sites"]:
+        endpoint = by_name.get(site["name"])
+        if not endpoint:
+            site.update(status="unknown", uptime_url="")
+            continue
+        rows = [r for r in endpoint.get("results", []) if isinstance(r, dict)
+                and type(r.get("success")) is bool and isinstance(r.get("timestamp"), str)]
+        if not rows:
+            continue
+        observations = [(parse_observation_time(r["timestamp"]), r) for r in rows]
+        if any(stamp.tzinfo is None for stamp, _ in observations):
+            raise ValueError("monitoring timestamp missing timezone")
+        stamp, row = max(observations, key=lambda pair: pair[0])
+        matches += 1
+        site["checked_at"] = stamp.astimezone(BEIJING_TZ).isoformat(timespec="seconds")
+        site["status"] = "healthy" if row["success"] else "unhealthy"
+        if type(row.get("status")) is int:
+            site["status_code"] = row["status"]
+    if not matches:
+        raise ValueError("no matching monitors")
+    return _recount(updated)

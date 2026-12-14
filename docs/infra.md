@@ -87,6 +87,67 @@ separately. For the official resource-package API, a nonzero unit mismatch is
 rejected; `0 Byte` for an exhausted GB pack is an exact zero and safe to show
 as exhausted. The BSS read permission is `bss:DescribeInstances` on `*`.
 
+## XMRth traffic and check-in receipts (optional)
+
+See the [workbench deployment guide](site/workbench.en.md) for the remote
+ChatClash 0.1.12 helper, SSH requirements and `chatclash-xmrth` configuration.
+Only the main workbench reads this source. Daily check-in stays on the session host.
+
+## Browser credit cards (optional)
+
+On the login-protected main workbench, enable `azure-student-credit` or
+`openai-api-credit` in [`config/resource-subscriptions.yml`](../examples/resource-subscriptions.example.yml).
+One source of each type can coexist with Aliyun. Give each a unique, stable
+`id` matching the ChatBrowser collector. The optional OpenAI `monthly_usd`
+is a positive decimal **string** for the expected Pro grant. The card leaves
+the balance unknown until a successful collection.
+
+Configure ChatBrowser separately to check the provider daily. Its native host
+atomically replaces `private/<type>/<id>.browser.json` under the main runtime.
+Keep directories private (0700) and files owner-only (0600). For example,
+`private/azure-student-credit/students.browser.json` may contain
+
+```json
+{
+  "schema": 1,
+  "status": "ok",
+  "attempted_at": "2026-03-06T04:00:00Z",
+  "last_success_at": "2026-03-06T04:00:00Z",
+  "balance": {"total_usd":"80.00","remaining_usd":"64.20","observed_on":"2026-03-05","expires_on":"2026-09-30"},
+  "history": [
+    {"total_usd":"80.00","remaining_usd":"64.20","observed_on":"2026-03-05","expires_on":"2026-09-30"}
+  ]
+}
+```
+
+Store UTC timestamps with `Z`, USD strings with at most two decimal places and
+the provider's usage-through date in `observed_on`. History holds at most 90
+observations in ascending date order, one per date, including the latest.
+Keep login details, page content, raw errors and account identifiers out of
+these files. On failure set `status` to `auth_required`, `account_mismatch`,
+`invalid_data`, `network_error`, `timeout` or `browser_error`. Advance only
+`attempted_at` and preserve the last successful observation. Before the first
+success use JSON null for both `last_success_at` and `balance` and an empty list
+for `history`.
+
+The signed-in subscriptions page reads the local files on each load. Scheduled
+refreshes and `chatglance refresh account-limits` read them too. ChatGlance
+never signs into the providers. The card flags failures and a missed check
+after 36 hours. It shows balance changes over at most seven days, stopping at
+a change in grant total or expiry or an upward adjustment. Named instances
+omit the cards.
+
+## Azure for Students credit (optional)
+
+An existing `private/azure-student-credit/<id>.json` can supply a manually
+verified balance before the first successful browser check. Its complete
+contents are the four fields of the `balance` object above. Read the selected
+subscription's [Microsoft Balance](https://www.microsoftazuresponsorships.com/Balance)
+page for total and remaining USD, the usage-through date and offer expiry.
+The [Usage](https://www.microsoftazuresponsorships.com/Usage) report can span
+several grants. Replace the file atomically. The card computes expiry in
+Beijing time and flags provider dates seven days old for review.
+
 ## Scheduled execution
 
 Point the existing user timer at the installed command, not `scripts/refresh-server-status.sh` or a source checkout:

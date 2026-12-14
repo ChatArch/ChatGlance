@@ -10,7 +10,9 @@ chatglance refresh sites --no-restart
 chatglance refresh --json-output --no-restart
 ```
 
-`refresh` 只对已有 Glance 配置中的受管页面采集并发布快照，按页返回成功/部分失败。候选先用指定 Glance binary 的 `config:validate` 校验，再备份并替换；失败页保留旧文件，运行中使用共享非阻塞锁。`--no-restart` 保留运行进程不变。上例只是**示意**：缺 runtime、凭据或校验程序时命令会失败，绝不自动构建环境。
+[个人工作台](workbench.md) 按 `refresh_pages` 或命令行参数刷新并读取主站快照，无需 Go 校验或重启。账户采集和 XMRth 的只读来源配置见工作台说明。
+
+在 Go 部署中，`refresh` 只对已有 Glance 配置中的受管页面采集并发布快照，按页返回成功/部分失败。候选先用指定 Glance binary 的 `config:validate` 校验，再备份并替换；失败页保留旧文件，运行中使用共享非阻塞锁。`--no-restart` 保留运行进程不变。上例只是**示意**：缺 runtime、凭据或校验程序时命令会失败，绝不自动构建环境。
 
 每次原生、计划或浏览器刷新都有同一个 `run_id`，安全流水位于 runtime
 的 `private/refresh-history`。用 `chatglance runtime history list` / `show

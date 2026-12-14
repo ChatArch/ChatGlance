@@ -1,0 +1,68 @@
+# Personal workbench
+
+The optional Python workbench serves the main site from snapshots. Guests can see public projects and bookmarks only. Main sites with the workbench disabled and named instances keep the [Go deployment](deployment.en.md).
+
+## Install and enable
+
+Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install `ChatGlance[web]` and remove `server` from `modules`.
+
+```bash
+python -m pip install 'ChatGlance[web,server]==0.5.5'
+chatglance --version
+chatglance --tree
+```
+
+The main runtime lives at `$CHATARCH_HOME/glance`, by default `~/.chatarch/glance`. Save the following as `config/workbench.json` under that directory. Adapt the origins, bookmarks and modules. Include only configured collectors in `refresh_pages`.
+
+```json
+{
+  "enabled": true,
+  "host": "127.0.0.1",
+  "origins": ["https://glance.example.org"],
+  "modules": ["server", "projects", "sites", "account-limits"],
+  "refresh_pages": ["servers", "projects", "sites", "account-limits"],
+  "uptime_origin": "https://uptime.example.org",
+  "public_bookmarks": [{"title": "Public projects", "url": "/projects"}],
+  "bookmarks": [{"title": "Docs", "url": "https://docs.example.org/"}]
+}
+```
+
+1. Configure exactly one administrator with a bcrypt password hash in `CHATGLANCE_LOGIN_ACCOUNTS` in the active ChatGlance profile in ChatEnv. Configure the web port, control listener and public origin there. Keep credentials in ChatEnv.
+2. Bind `host` to loopback or private IPv4. Have the reverse proxy set a trusted Host for both services matching an HTTPS entry in `origins`. Route `/_chatglance/reset-policy/` to the root of the separate control service. Each origin has its own host cookie, session scope, Origin and CSRF checks.
+3. Run `chatglance runtime check`, then start `chatglance runtime serve` and `chatglance runtime controls` through the existing service entries. Run `chatglance runtime check --live` and verify guest access, login, restricted pages and logout at each origin. Restart both processes after configuration or password changes. A password change invalidates old sessions on restart.
+
+## Pages and snapshots
+
+Sign in and create a page at `/p/<slug>`. Edit the page to arrange widgets, notes and HTTPS links. Hiding a navigation item leaves access unchanged. Reload after a concurrent edit returns HTTP 409. Preserve `glance/private/layouts.sqlite3` on upgrade. The same account shares layouts across origins. ChatLogin keeps sessions in `tokens/ChatGlance/workbench.sqlite3` under the ChatArch home.
+
+`modules` selects workbench pages. With no explicit page arguments, `chatglance refresh` uses `refresh_pages`. Snapshots in `data/` become visible without a restart. Manual refresh never redeems reset credits. On the main site, `--scheduled` may redeem credits for enabled subscriptions under existing policies.
+
+- **Server** requires `ChatServe>=0.2.2,<0.3`, `CHATSERVE_AUTH=glance` and the same operator. ChatServe owns its host registry, SSH material and task records. Use `/server/` and `/server/tasks` to inspect resources, tasks and logs. Writes stay on the standalone site. Both sites share `glance/data/server-status.json` and one collection job. Set `page.publish: false` in `config/server-inventory.yml` to keep snapshots and offline history without publishing the Go page. Keep `servers` in the refresh list.
+- **Projects** support `chatglance refresh projects --projects-owner ChatArch,OmniCAS`. Filter by organization in the multi-owner toolbar. Guests see counts from public repositories only. Published package probes run only for the first owner.
+- **Sites** optionally use `uptime_origin` for an accessible HTTPS Gatus root. The collector reads names, success flags, times and HTTP status codes for the first 100 default-group monitors. Unregistered sites have unknown status. Collection failures retain the previous snapshot. An explicit database takes precedence.
+
+## Subscriptions and browser credits
+
+Enable `azure-student-credit` or `openai-api-credit` under `sources` in the main runtime's `config/resource-subscriptions.yml`. Match each `id` to ChatBrowser. A separately configured daily ChatBrowser job writes `private/<type>/<id>.browser.json`. Azure for Students also accepts a dated manual balance in `private/azure-student-credit/<id>.json`. The workbench preserves the provider's balance date, displays recent changes and collection failures, and flags browser readings older than 36 hours.
+
+## XMRth daily check-in and traffic
+
+This card appears only on the signed-in main workbench's `account-limits` page. A daily ChatClash job on the remote host handles check-in. ChatGlance reads the plan, expiration, relay and direct traffic, reset date and check-in receipt during refresh. It never logs in, checks in or writes the session.
+
+1. On the host holding the `xmrth` session, install ChatClash 0.1.12 for `~/.chatarch/venvs/chatclash-checkin/bin/python`. Verify the local proxy uses loopback port 7890 and the existing daily job writes `~/.chatarch/chatclash/checkin/xmrth/latest.json`.
+2. Install `src/chatglance/xmrth.py` from the matching ChatGlance release unchanged as `~/.chatarch/chatclash/checkin/xmrth/glance.py` on that host. Verify the SSH host key in advance and configure noninteractive access for the system user running the main refresh job. Credentials and subscription links stay on the remote host.
+3. Add the source below to the main runtime's `config/resource-subscriptions.yml`. If `sources` already exists, append just the list item. Replace `quota.example` with the verified SSH host or alias.
+
+```yaml
+sources:
+  - id: xmrth
+    type: chatclash-xmrth
+    enabled: true
+    ssh_host: quota.example
+```
+
+Verify with `chatglance refresh account-limits --no-restart` and include `account-limits` in the regular refresh schedule. Both ends of SSH accept only allowlisted fields. Readings older than 90 minutes are marked stale. A failed refresh shows a warning and can reuse the last success for the same source and host only. A missing or invalid receipt leaves check-in unconfirmed. Set `enabled: false` to remove the card.
+
+## Rollback
+
+Keep the original Go templates, binary, service entries, virtual environment and proxy configuration. To roll back, stop the workbench processes, restore the original configuration, entries and proxy routes, then start the old services. Legacy weather, RSS and release widgets require separate setup. Linux `runtime install` still targets Go deployments.

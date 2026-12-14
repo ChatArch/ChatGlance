@@ -83,10 +83,22 @@ def _notes(root):
     return data
 
 
+def _require_server_page(root):
+    from .servers import load_server_inventory_config, publish_server_page
+    path = Path(root) / "config/server-inventory.yml"
+    try:
+        inventory = load_server_inventory_config(path) if path.exists() else {}
+        published = publish_server_page(inventory)
+    except (OSError, ValueError, yaml.YAMLError) as error:
+        raise PageControlError("服务器配置不可用", 503) from error
+    if not published:
+        raise PageControlError("页面不存在", 404)
+    return inventory
+
+
 def _aliases(root):
-    from .servers import aliases_from_inventory_config, load_server_inventory_config
-    config = load_server_inventory_config(Path(root) / "config/server-inventory.yml")
-    return set(aliases_from_inventory_config(config))
+    from .servers import aliases_from_inventory_config
+    return set(aliases_from_inventory_config(_require_server_page(root)))
 
 
 def note_entry(root, alias):
@@ -127,16 +139,23 @@ def publish_notes(root, alias, note, revision):
     _require_writable(root)
     from .refresh import _json, _publish, _refresh_lock, _restart
     from .runtime import validate_glance_config
-    from .servers import build_servers_page, load_server_inventory_config, page_options_from_inventory_config
+    from .servers import build_servers_page, page_options_from_inventory_config
     from .refresh import _replace_page
+    from .workbench_mode import check_workbench_storage, validate_workbench_artifacts, workbench_enabled
 
     root = Path(root)
     with _refresh_lock(root):
+        workbench = workbench_enabled(root)
         config_path = root / "config/glance.yml"
-        before = config_path.read_text(encoding="utf-8")
-        config = yaml.safe_load(before)
+        if workbench:
+            check_workbench_storage(root)
+        else:
+            before = config_path.read_text(encoding="utf-8")
+            config = yaml.safe_load(before)
+            if not isinstance(config, dict) or not isinstance(config.get("pages"), list):
+                raise PageControlError("服务器快照不可用", 503)
         data = _json(root / "data/server-status.json")
-        if not data or not isinstance(config, dict) or not isinstance(config.get("pages"), list):
+        if not data:
             raise PageControlError("服务器快照不可用", 503)
         entry = note_entry(root, alias)
         if entry["revision"] != revision:
@@ -146,17 +165,21 @@ def publish_notes(root, alias, note, revision):
             if server.get("alias") == alias:
                 server["note"] = note
         page = build_servers_page(display, **page_options_from_inventory_config(
-            load_server_inventory_config(root / "config/server-inventory.yml")))
-        _replace_page(config, page)
+            _require_server_page(root)))
         (root / "staging").mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=root / "staging") as directory:
             stage = Path(directory)
-            candidate = stage / "glance.yml"
-            text = yaml.safe_dump(config, allow_unicode=True, sort_keys=False)
-            candidate.write_text(text, encoding="utf-8")
-            candidate.chmod(0o600)
-            validate_glance_config(root / "bin/glance", candidate)
-            if config_path.read_text(encoding="utf-8") != before:
+            payloads = {}
+            if workbench:
+                validate_workbench_artifacts("servers", data, page)
+            else:
+                _replace_page(config, page)
+                candidate = stage / "glance.yml"
+                payloads[config_path] = yaml.safe_dump(config, allow_unicode=True, sort_keys=False)
+                candidate.write_text(payloads[config_path], encoding="utf-8")
+                candidate.chmod(0o600)
+                validate_glance_config(root / "bin/glance", candidate)
+            if workbench != workbench_enabled(root) or (not workbench and config_path.read_text(encoding="utf-8") != before):
                 raise PageControlError("配置已变化，请重试", 409)
             if not isinstance(note, str) or len(note) > 2000 or len(note.encode("utf-8")) > 4096 or "\x00" in note:
                 raise PageControlError("备注过长或含无效字符")
@@ -165,12 +188,12 @@ def publish_notes(root, alias, note, revision):
                 if str(notes.get(alias, {}).get("revision", 0)) != revision:
                     raise PageControlError("备注已被其他编辑更新，请重新加载", 409)
                 notes[alias] = {"note": note, "revision": int(revision) + 1}
-                changed = _publish(root, stage, {
+                payloads.update({
                     _private_dir(root) / "server-notes.json": json.dumps(notes, ensure_ascii=False) + "\n",
-                    config_path: text,
                     root / "data/server-page.yml": yaml.safe_dump(page, allow_unicode=True, sort_keys=False),
                 })
-            if changed:
+                changed = _publish(root, stage, payloads, **({"workbench": True} if workbench else {}))
+            if changed and not workbench:
                 _restart("chatarch-glance.service", root)
     return note_entry(root, alias)
 
@@ -244,6 +267,8 @@ class PageControlApp:
         """Read truthful per-page progress and completed/observed clocks."""
         if page not in self.jobs:
             raise PageControlError("页面不存在", 404)
+        if page == "servers":
+            _require_server_page(self.root)
         from .refresh_history import list_refresh_runs, show_refresh_run
         with self.lock:
             current = dict(self.jobs[page])
@@ -307,6 +332,8 @@ class PageControlApp:
         page = values["page"]
         if page not in self.jobs:
             raise PageControlError("页面不存在", 404)
+        if page == "servers":
+            _require_server_page(self.root)
         self.verify(values, cookie, origin)
         run_id = new_run_id()
 

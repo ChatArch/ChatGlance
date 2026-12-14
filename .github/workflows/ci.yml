@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e ".[dev,docs,aliyun]"
+      - run: python -m pip install -e ".[dev,docs,aliyun,web,server]"
       - run: python -m pytest -q
       - name: Strict bilingual documentation build
         if: matrix.python-version == '3.10'
@@ -33,6 +33,18 @@ jobs:
       - run: python -m twine check dist/*
       - name: Verify installed wheel CLI (not editable source)
         run: python -m pip install --force-reinstall --no-deps dist/*.whl
+      - run: python -m pip check
+      - name: Check installed workbench assets and Server dependencies
+        run: |
+          python - <<'PYTHON'
+          from chatglance.workbench import ASSETS
+          from chatserve.integration import create_module, operator_for
+          from chatserve.snapshot import load_servers
+          from fastapi.testclient import TestClient
+
+          for asset in ("index.html", "app.js", "app.css", "calendar.js", "pages.css", "landscape.svg", "logo.svg"):
+              assert (ASSETS / asset).is_file(), asset
+          PYTHON
       - run: chatglance --version
       - run: chatglance --tree
       - run: chatglance --tree-brief
