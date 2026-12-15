@@ -207,3 +207,24 @@ def test_session_expiry_prompts_sign_in_or_reloads(driver, page, status):
       return performance.getEntriesByType('navigation')[0].type === 'reload'
         || document.getElementById('sub-live-status')?.textContent.includes('登录')
     """))
+
+
+def test_job_completion_requests_current_data_without_reloading(driver, page):
+    find, select = page
+    select("accounts")
+    find("[data-sub-attention]").click()
+    find('[data-account-state="attention"] summary').click()
+    original = find("#subscription-dashboard")
+    driver.execute_script("""
+        const dash = document.querySelector('#subscription-dashboard');
+        if (!dash.hasAttribute('data-live-updates')) throw Error('missing listener');
+        Object.assign(live, {status:200, tag:'"finished"', body:arguments[0]});
+        dash.dispatchEvent(new Event("subscription-refresh"));
+    """, fragment(75))
+    driver.execute_async_script("requestAnimationFrame(arguments[0])")
+    assert driver.execute_script("return live.calls") == [["GET", ENDPOINT, None]]
+    assert original == find("#subscription-dashboard")
+    assert find('[data-sub-attention]').get_attribute("aria-pressed") == "true"
+    assert find('[data-account-state="attention"] details').get_property("open")
+    select("credits")
+    assert "$75.00" in find("#openai-api-credit").text

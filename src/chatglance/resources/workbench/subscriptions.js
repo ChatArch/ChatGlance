@@ -108,7 +108,7 @@
     if (attention) dashboard.querySelector('[data-sub-attention]:not([hidden])')?.click();
     showView(false);
   }
-  let tag = '', busy = false, pending = null;
+  let tag = '', busy = false, pending = null, repeat = false;
   function displayLatest() {
     if (!pending || document.hidden || dashboard.querySelector(':popover-open')) return;
     if (dashboard.querySelector('[data-sub-model]:focus')) return;
@@ -149,8 +149,17 @@
     } finally {
       clearTimeout(timeout);
       busy = false;
+      if (repeat) {
+        repeat = false;
+        update();
+      }
     }
   }
+  dashboard.addEventListener('subscription-refresh', () => {
+    if (busy) repeat = true;
+    else update();
+  });
+  dashboard.setAttribute('data-live-updates', '');
   dashboard.addEventListener('focusout', () => setTimeout(displayLatest, 0));
   dashboard.addEventListener('toggle', displayLatest, true);
   document.addEventListener('visibilitychange', update);
