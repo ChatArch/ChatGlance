@@ -362,13 +362,80 @@
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
+    <nav class="md-nav" aria-label="页面与快照">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
   <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
+        仓库分类与标签
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
         订阅与浏览器额度
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        订阅详情
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="订阅详情">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        自动更新与采集时间
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gemini-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gemini API 免费额度
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gemini-ultra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gemini Ultra 开发者赠金
       
     </span>
   </a>
@@ -387,7 +454,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_5" class="md-nav__link">
+  <a href="#_8" class="md-nav__link">
     <span class="md-ellipsis">
       
         回退
@@ -613,13 +680,80 @@
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
+    <nav class="md-nav" aria-label="页面与快照">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
   <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
+        仓库分类与标签
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
         订阅与浏览器额度
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        订阅详情
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="订阅详情">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        自动更新与采集时间
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gemini-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gemini API 免费额度
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gemini-ultra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gemini Ultra 开发者赠金
       
     </span>
   </a>
@@ -638,7 +772,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_5" class="md-nav__link">
+  <a href="#_8" class="md-nav__link">
     <span class="md-ellipsis">
       
         回退
@@ -672,7 +806,7 @@
 <p>主站可直接用 Python 提供工作台，读取现有快照，按登录状态显示页面。访客只能看到公开项目和公开书签。未启用工作台的主站与独立实例继续使用 <a href="../deployment/">Go 部署流程</a>。</p>
 <h2 id="_2">安装和启用</h2>
 <p>在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 <code>ChatGlance[web]</code> 并从 <code>modules</code> 移除 <code>server</code>。</p>
-<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.5'</span>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.6'</span>
 chatglance<span class="w"> </span>--version
 chatglance<span class="w"> </span>--tree
 </code></pre></div>
@@ -701,8 +835,43 @@ chatglance<span class="w"> </span>--tree
 <li><strong>项目</strong> 支持 <code>chatglance refresh projects --projects-owner ChatArch,OmniCAS</code>。多组织工具栏可筛选组织，访客统计只计算公开仓库。探测已发布包的命令仅限第一个组织。</li>
 <li><strong>站点</strong> 的可选 <code>uptime_origin</code> 指向工作台能访问的 Gatus HTTPS 根地址。只读取默认组前 100 项的名称、成功状态、时间与 HTTP 状态码。未登记站点显示未知，采集失败保留原快照。显式数据库参数优先。</li>
 </ul>
-<h2 id="_4">订阅与浏览器额度</h2>
+<h3 id="_4">仓库分类与标签</h3>
+<p>在主站创建仅运行用户可读写的 <code>config/project-catalog.json</code>，按完整的 <code>组织/仓库名</code> 填写人工核对的条目。可先写临时文件再原子替换，重新打开项目页即可生效。定时刷新保留此文件。</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"ChatArch/Example"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"category"</span><span class="p">:</span><span class="w"> </span><span class="s2">"模板与脚手架"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"tags"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"包骨架"</span><span class="p">,</span><span class="w"> </span><span class="s2">"占位"</span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"summary"</span><span class="p">:</span><span class="w"> </span><span class="s2">"仅保留命令入口，尚无业务实现。"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"public"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>仓库必须先在当前观众的快照中可见。只有明确设置 <code>public: true</code> 的条目才允许访客查看注解，发布前需核对摘要与标签。主分类必填且最多 32 字符，标签最多 8 个、每个 24 字符，摘要最多 240 字符。全名大小写不敏感，重复或无效条目忽略。尚未审核的仓库列入「待归类」。没有匹配条目时沿用原有类型分组。</p>
+<p>每个仓库按主要用途归入一组。可复用模板标「模板」。ChatArch 的「占位」仅用于空仓、只有骨架或设计方案、功能极弱的示例。用「占位」按钮查看这组项目，或在标签菜单中选「排除占位」。仓库更名、转移、开放访问或补齐功能后，应重新审核条目。标签只影响工作台，不写入 GitHub。</p>
+<p>打开 <code>/projects?org=ChatArch&amp;view=category&amp;tag=占位</code> 可直达相应分组。可选的 <code>category</code> 参数按用途筛选。搜索在浏览器内完成，最近提交、PR-issue、分类与一览表共享条件。PR-issue 只统计有待办的仓库。一览表仍保留采集器判定的项目类型。</p>
+<h2 id="_5">订阅与浏览器额度</h2>
 <p>在主站 <code>config/resource-subscriptions.yml</code> 的 <code>sources</code> 中启用 <code>azure-student-credit</code> 或 <code>openai-api-credit</code>，为每个来源指定与 ChatBrowser 一致的 <code>id</code>。单独配置的 ChatBrowser 每天将结果写入 <code>private/&lt;type&gt;/&lt;id&gt;.browser.json</code>。Azure for Students 也支持有日期的手工余额 <code>private/azure-student-credit/&lt;id&gt;.json</code>。工作台保留供应商余额日期，显示最近变化和采集错误。浏览器读数超过 36 小时未成功更新时标记为过期。</p>
+<h2 id="_6">订阅详情</h2>
+<p>在主站登录后访问 <code>/account-limits</code>。默认按开发者赠金、Codex 账号、模型限额和网络流量分区，只显示已配置且有数据或同步状态的来源。点击分类可以单独查看，复制地址可保留当前分类。</p>
+<ul>
+<li>赠金卡显示剩余金额或每月权益面额。展开卡片查看日期、明细和官方链接。原有的 <code>#gemini-ultra-credit</code> 链接会自动展开应用状态。</li>
+<li>账号按行对齐已用比例、北京时间的重置时刻和重置卡数量。有异常时可以只看异常。展开账号可查看最近一次成功记录、错误原因和用卡设置。</li>
+<li>模型限额默认显示三个模型。搜索框会匹配所有免费模型，清空后恢复原来的折叠状态。网络流量按服务分列，单独展示各个包的用量和有效期。</li>
+</ul>
+<p>这些筛选都在当前浏览器中执行。切换分类、搜索或展开明细不会发起采集或执行用卡。</p>
+<h3 id="_7">自动更新与采集时间</h3>
+<p>订阅页可见时每分钟读取最新结果。回到本页时也会更新。顶部「服务端」时间只表示服务端快照的生成时间。「刷新范围」可查看各项更新规则。时间按北京时间显示，余额日期和到期日以供应商给出的日期为准。</p>
+<ul>
+<li>服务端按计划查询 Codex 账号及重置卡、公开重置记录、XMRth 和阿里云流量。展开账号可分别核对上次尝试、上次成功和重置卡检查时间。某个来源失败时，其他来源仍可正常更新。标为历史值的读数来自先前的成功查询。</li>
+<li>Chrome 中启用并授权的 ChatBrowser 每天 09:00 采集赠金和免费模型限额。遇到超时、网络异常、浏览器错误或页面数据暂时无法核验时，扩展会在首次失败后的第 5 和第 30 分钟自动重试，最多两次。浏览器休眠时错过的重试会合并，下一次每日任务优先。登录失效时需在采集用的 Chrome 中重新登录。账号不符或缺少授权时，请核对当前账号、项目以及站点权限。</li>
+<li>刷新按钮会触发服务端采集。浏览器来源只读取 ChatBrowser 已保存的结果。页面自动更新和手动刷新都不会消耗重置卡、领取赠金或充值。独立运行的服务端定时任务仍遵循已有的自动用卡策略。</li>
+</ul>
+<h2 id="gemini-api">Gemini API 免费额度</h2>
+<p>在主工作台的 ChatBrowser 中绑定免费项目，授权访问 Google AI Studio，并同步一次。确认 <code>private/gemini-api-free/free.browser.json</code> 已生成。在主站 <code>config/resource-subscriptions.yml</code> 的 <code>sources</code> 列表追加 <code>- {id: free, type: gemini-api-free, enabled: true}</code>。无需填写密钥、项目 ID 或账号。登录后打开订阅页即可查看。页面只读本地快照，设置 <code>enabled: false</code> 可移除卡片。</p>
+<p><a href="https://aistudio.google.com/rate-limit?timeRange=last-1-day">AI Studio 限额页</a> 展示各模型过去 1 天的峰值与上限，按项目共享。RPM 是每分钟请求数，TPM 是每分钟输入 Token 数，RPD 是每日请求数。每日限额在太平洋时间午夜重置。峰值无法用于计算今天的剩余额度。卡片仅显示有免费额度的模型，区分缺失值和不限量。超过 36 小时提示过期，项目不匹配或退出免费层时隐藏旧数据。</p>
+<h2 id="gemini-ultra">Gemini Ultra 开发者赠金</h2>
+<p>在主站 <code>config/resource-subscriptions.yml</code> 的 <code>sources</code> 列表追加 <code>- {id: ultra, type: gemini-ultra-credit, enabled: true}</code>。本卡独立于免费 API 限额，展示 <a href="https://me.developers.google.com/benefits">Google 开发者福利页</a> 的月度金额、到期日、是否有可选结算账号和应用状态。可用余额需另查账单。Google 会优先消耗适用的赠金，之后可能扣除预存款或产生账单。详情见<a href="https://aistudio.google.com/docs/billing#buy-credits">计费规则</a>。</p>
+<p>在 ChatBrowser 绑定开发者账号摘要，按需授权福利页的独立站点。浏览器只读，无权通过工作台领取或充值。浏览器观测文件为 <code>private/gemini-ultra-credit/ultra.browser.json</code>。首次同步前也可以在同目录下新建仅本人可读写的 <code>ultra.json</code>，按实际核验结果填写，例如 <code>{"observed_at":"2028-06-15T01:00:00Z","grant":{"month":"2028-06","monthly_usd":40,"expires_on":"2029-06-15","billing_available":false,"applied":false}}</code>。禁止填入账号、密钥和付款资料。浏览器文件优先，账号不符时隐藏旧数据。超过 36 小时提示过期，跨月后等待新一期核验。</p>
 <h2 id="xmrth">XMRth 每日签到与流量</h2>
 <p>仅主工作台登录后的 <code>account-limits</code> 页面显示此卡片。签到由远端 ChatClash 的每日任务完成。ChatGlance 在刷新时只读查询套餐、到期日、中继与专线流量、重置日期及签到回执。它不会登录、签到或改写会话。</p>
 <ol>
@@ -717,7 +886,7 @@ chatglance<span class="w"> </span>--tree
 <span class="w">    </span><span class="nt">ssh_host</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">quota.example</span>
 </code></pre></div>
 <p>运行 <code>chatglance refresh account-limits --no-restart</code> 验证，并确保日常刷新包含 <code>account-limits</code>。SSH 两端只接受白名单字段。成功读数超过 90 分钟即标记过期。采集失败时只保留同一来源、同一主机上次成功的数据并提示异常。无有效回执时显示签到未确认。设为 <code>enabled: false</code> 可移除此卡片。</p>
-<h2 id="_5">回退</h2>
+<h2 id="_8">回退</h2>
 <p>保留原 Go 模板、二进制、启动项、虚拟环境和反向代理配置。回退时停止工作台进程，恢复原配置、启动项和代理路由，再启动旧服务。天气、RSS 和版本流等旧站组件需另行安排。Linux <code>runtime install</code> 仍用于 Go 部署。</p>
 
 
