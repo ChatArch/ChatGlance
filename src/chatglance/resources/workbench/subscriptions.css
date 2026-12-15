@@ -1,0 +1,261 @@
+/* The signed-in account page shares the workbench's theme and control frames. */
+#subscription-dashboard {
+  --pad: clamp(16px, 1.7vw, 24px);
+  --tint: color-mix(in srgb, var(--bg) 66%, var(--panel));
+  --caution: light-dark(#995105, #ffbd6e);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#subscription-dashboard [hidden] { display: none !important; }
+#subscription-dashboard :is(h3,p) { margin: 0; }
+#subscription-dashboard :is(.sub-section,.sub-toolbar) { min-width: 0; container-type: inline-size; }
+#subscription-dashboard .sub-toolbar,
+#subscription-dashboard :where(nav,nav a,.work-refresh,.sub-head,.sub-account-tools,.sub-search,.sub-grant-head,.sub-value,
+  .credit-links,.codex-account-card-head,.usage-row) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#subscription-dashboard :is(.sub-toolbar,.sub-head,.codex-account-card-head,.usage-row) { justify-content: space-between; }
+#subscription-dashboard .sub-toolbar { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); }
+#subscription-dashboard nav { gap: clamp(18px, 2.6cqi, 40px); }
+#subscription-dashboard nav a {
+  position: relative;
+  padding: 10px 2px 14px;
+  gap: 7px;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+#subscription-dashboard nav a:hover { color: var(--ink); }
+#subscription-dashboard nav a[aria-current] { color: var(--accent); font-weight: 650; }
+#subscription-dashboard nav a[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  border-radius: 3px;
+  background: currentColor;
+}
+#subscription-dashboard .sub-short,
+#subscription-dashboard .work-refresh:has([data-refresh-feedback]:not(:empty)) > span:first-child { display: none; }
+#subscription-dashboard .work-refresh { gap: 6px; margin-bottom: 5px; font-size: 12px; color: var(--muted); }
+#subscription-dashboard .work-refresh iframe { display: block; flex: none; width: 28px; height: 28px; border: none; }
+#subscription-dashboard [data-refresh-feedback] { font-size: 12px !important; max-width: 15em !important; margin: 0 !important; order: -1; }
+#subscription-dashboard .sub-section { margin-top: 30px; }
+#subscription-dashboard .sub-head { margin-bottom: 13px; min-height: 28px; }
+#subscription-dashboard h2 { font-size: 17px; }
+#subscription-dashboard h3 { font-size: 15px; line-height: 1.45; }
+#subscription-dashboard :is(.sub-note,.limit-muted,.limit-status-line,.limit-status-banner,.sub-empty) {
+  font-size: 12px;
+  color: var(--muted);
+}
+#subscription-dashboard .sub-empty { padding: 32px 16px; text-align: center; }
+#subscription-dashboard [data-sub-attention] {
+  border: 1px solid color-mix(in srgb, var(--color-negative) 25%, var(--line));
+  color: var(--color-negative);
+  font-size: 12px;
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 5px 10px;
+}
+#subscription-dashboard :is([data-sub-attention]:hover,[data-sub-attention][aria-pressed=true]) {
+  background: color-mix(in srgb, var(--color-negative) 9%, var(--panel));
+  border-color: currentColor;
+}
+
+/* Keep verified balances and offers distinct, with dates on the disclosure row. */
+#subscription-dashboard :is(.sub-grants,.sub-network,.resource-pack-grid) {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 214px), 1fr));
+  align-items: start;
+}
+#subscription-dashboard :is(.sub-grant,.resource-card) {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  padding: var(--pad);
+  font-size: 13px;
+  scroll-margin-top: 320px;
+}
+#subscription-dashboard :is(.sub-grant,.resource-card):target {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+#subscription-dashboard .sub-grant { display: flex; flex-direction: column; padding-bottom: 0; }
+#subscription-dashboard .sub-grant-head { gap: 9px; }
+#subscription-dashboard :is(summary,button,input,a) { scroll-margin-top: 60px; }
+#subscription-dashboard .sub-grant-head svg { flex: none; width: 23px; height: 23px; color: var(--accent); }
+#subscription-dashboard .sub-grant-head h3 { font-size: 14px; }
+#subscription-dashboard :is(.sub-badge,.account-plan-tag) {
+  color: var(--accent);
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 2px 7px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+}
+#subscription-dashboard .sub-badge { margin-left: auto; }
+#subscription-dashboard .sub-grant:not([data-sync=ok],[data-sync=manual],[data-sync=applied]) .sub-badge {
+  color: var(--caution);
+  background: color-mix(in srgb, #f9a425 14%, var(--panel));
+}
+#subscription-dashboard .sub-value { flex-wrap: wrap; align-items: baseline; margin: 16px 0 12px; gap: 2px 10px; color: var(--muted); }
+#subscription-dashboard .sub-value strong { font-size: 30px; letter-spacing: -.8px; font-weight: 650; line-height: 1.25; color: var(--ink); }
+#subscription-dashboard .limit-progress { background: var(--line); height: 6px; border-radius: 5px; overflow: hidden; }
+#subscription-dashboard .limit-progress span { display: block; height: 100%; border-radius: inherit; background: #31a789; }
+#subscription-dashboard #azure-for-students .limit-progress span { background: #429ae8; }
+#subscription-dashboard .sub-grant .limit-progress { margin-bottom: 16px; }
+@container (min-width: 674px) {
+  #subscription-dashboard .sub-grant .sub-value { margin-top: 17px; }
+  #subscription-dashboard .sub-grant:not(:has(.limit-progress)) .sub-value { margin-bottom: 34px; }
+  #subscription-dashboard .sub-grant-head { min-height: 23px; }
+}
+#subscription-dashboard .sub-grant details { margin-top: auto; border-top: 1px solid var(--line); }
+#subscription-dashboard :is(.sub-grant,.resource-card) summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 12px 0;
+  list-style: none;
+}
+#subscription-dashboard :is(.sub-grant,.resource-card) summary::-webkit-details-marker { display: none; }
+#subscription-dashboard :is(.sub-grant,.resource-card) summary::after {
+  content: "";
+  flex: none;
+  width: 6px; height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  margin: 0 4px 3px auto;
+  transform: rotate(45deg);
+}
+#subscription-dashboard :is(.sub-grant,.resource-card) details[open] summary::after { transform: rotate(225deg); margin-block: 3px 0; }
+#subscription-dashboard :is(.sub-grant,.resource-card) summary:hover { color: var(--accent); }
+#subscription-dashboard .sub-breakdown { display: grid; gap: 6px; padding-bottom: 16px; }
+#subscription-dashboard .credit-links { flex-wrap: wrap; margin-top: 5px; gap: 16px; }
+#subscription-dashboard .credit-warning { color: var(--color-negative); }
+#subscription-dashboard article a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Keep the model columns aligned when switching between three rows and all rows. */
+#subscription-dashboard .sub-search {
+  max-width: 52%;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 6px 10px;
+  color: var(--muted);
+  gap: 7px;
+}
+#subscription-dashboard .sub-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--soft); }
+#subscription-dashboard .sub-search input {
+  color: var(--ink);
+  font-size: 13px;
+  background: none;
+  outline: none;
+  border: none;
+  padding: 0;
+  min-width: 0;
+  width: 162px;
+}
+#subscription-dashboard .sub-search input::placeholder { color: var(--muted); }
+#subscription-dashboard .account-plan-tag { margin-left: 9px; vertical-align: middle; display: inline-block; max-width: 100%; white-space: normal; }
+#subscription-dashboard .codex-account-card-head { flex-wrap: wrap; row-gap: 6px; }
+#subscription-dashboard .resource-card :is(.limit-muted,.limit-status-line,.limit-status-banner) { margin-top: 6px; }
+#subscription-dashboard .resource-card [data-sub-empty] { padding: 32px 0; text-align: center; color: var(--muted); }
+#subscription-dashboard #gemini-api-free { padding-inline: 0; }
+#subscription-dashboard #gemini-api-free :is(p,.codex-account-card-head,summary) { padding-inline: var(--pad); }
+#subscription-dashboard table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+#subscription-dashboard .codex-account-card-body > table { margin-top: 14px; }
+#subscription-dashboard :is(th,td) { text-align: right; padding: 12px var(--pad); color: var(--muted); font-weight: 400; }
+#subscription-dashboard thead th { padding-block: 9px; font-size: 12px; background: var(--tint); }
+#subscription-dashboard th:first-child { width: 38%; text-align: left; }
+#subscription-dashboard th:nth-child(3) { width: 25%; }
+#subscription-dashboard :is(tbody th,td b) { font-weight: 550; color: var(--ink); }
+#subscription-dashboard td span { display: none; }
+#subscription-dashboard tbody tr { border-block: 1px solid var(--line); }
+#subscription-dashboard tbody tr:hover { background: var(--tint); }
+#subscription-dashboard #gemini-api-free summary { justify-content: center; color: var(--accent); font-size: 13px; }
+#subscription-dashboard #gemini-api-free summary::after { margin-left: 0; }
+#subscription-dashboard #gemini-api-free table + .limit-muted,
+#subscription-dashboard #gemini-api-free details[open] + p + p { margin-top: 14px; }
+
+/* Network usage figures refer to separate packages and are never added together. */
+#subscription-dashboard .sub-network { grid-template-columns: repeat(auto-fit, minmax(min(100%, 428px), 1fr)); align-items: stretch; }
+#subscription-dashboard .resource-pack-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 174px), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+#subscription-dashboard .resource-package { padding: 14px; border-radius: 10px; background: var(--tint); }
+#subscription-dashboard .resource-package .limit-progress { margin: 11px 0 13px; }
+#subscription-dashboard .usage-row { font-size: 13px; color: var(--muted); flex-wrap: wrap; gap: 4px 10px; }
+#subscription-dashboard .usage-row + .usage-row { margin-top: 6px; }
+#subscription-dashboard .usage-row strong { color: var(--ink); font-weight: 600; }
+#subscription-dashboard .resource-package summary { padding-bottom: 0; }
+#subscription-dashboard .resource-package p { color: var(--muted); font-size: 12px; }
+
+@container (max-width: 900px) {
+  #subscription-dashboard .sub-long, #subscription-dashboard .sub-product { display: none; }
+  #subscription-dashboard .sub-short { display: inline; }
+  #subscription-dashboard .sub-grant-head { gap: 6px; }
+  #subscription-dashboard .sub-grant { padding-inline: 14px; }
+  #subscription-dashboard .sub-value strong { font-size: 25px; }
+  #subscription-dashboard .sub-value { gap: 3px 7px; }
+  #subscription-dashboard .sub-badge { font-size: 11px; }
+  #subscription-dashboard .sub-grant summary { font-size: 11px; }
+  #subscription-dashboard .sub-grant .sub-breakdown { font-size: 12px; }
+  #subscription-dashboard .sub-grant-head h3 { font-size: 13px; }
+  #subscription-dashboard .sub-grant-head svg { width: 19px; height: 19px; }
+}
+@container (max-width: 673px) {
+  #subscription-dashboard .sub-grants { grid-template-columns: 1fr; gap: 12px; }
+  #subscription-dashboard .sub-grant { padding: 16px 16px 0; }
+  #subscription-dashboard :is(.sub-grant, .sub-network > article):target { order: -1; }
+  #subscription-dashboard .sub-grant-head h3 { font-size: 14px; }
+  #subscription-dashboard .sub-value { margin: 12px 0; }
+  #subscription-dashboard .sub-grant summary { font-size: 12px; padding-block: 10px; }
+  #subscription-dashboard .sub-grant .limit-progress { margin-bottom: 13px; }
+}
+@container (max-width: 630px) {
+  #subscription-dashboard nav { width: 100%; justify-content: space-between; gap: 4px; }
+  #subscription-dashboard .work-refresh {
+    position: absolute;
+    top: -46px;
+    right: 0;
+    max-width: calc(100% - 100px);
+    line-height: 1.2;
+    text-align: right;
+  }
+  #subscription-dashboard .work-refresh span { font-size: 11px !important; }
+  #subscription-dashboard :is(table,tbody) { display: block; }
+  #subscription-dashboard thead { display: none; }
+  #subscription-dashboard tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1.6fr 1fr;
+    gap: 4px 8px;
+    border-bottom: 0;
+    padding: 12px var(--pad);
+  }
+  #subscription-dashboard tbody th:first-child { grid-column: 1 / -1; width: auto; padding: 0; }
+  #subscription-dashboard td { min-width: 0; padding: 0; text-align: left; font-size: 12px; }
+  #subscription-dashboard td span { display: block; font-size: 11px; margin-bottom: 2px; }
+  #subscription-dashboard #gemini-api-free summary { border-block: 1px solid var(--line); }
+  #subscription-dashboard .sub-note { font-size: 11px; }
+}
+@container (max-width: 407px) {
+  #subscription-dashboard nav .glyph { display: none; }
+  #subscription-dashboard nav a { padding: 8px 6px 12px; font-size: 14px; }
+  #subscription-dashboard .sub-account-tools { gap: 6px; }
+  #subscription-dashboard [data-sub-attention] { padding-inline: 7px; }
+}
+@media (max-width: 740px) {
+  #subscription-dashboard .sub-section { margin-top: 23px; }
+  #subscription-dashboard .sub-head { margin-bottom: 10px; }
+  #subscription-dashboard h2 { font-size: 16px; }
+}

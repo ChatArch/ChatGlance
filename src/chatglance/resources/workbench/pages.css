@@ -71,38 +71,6 @@ html[data-theme="dark"] {
 #work-content .site-btn:hover { border-color: var(--accent); }
 #work-content .site-btn.primary:hover { opacity: .88; }
 #work-content .site-description { font-size: 14px; }
-#work-content .work-subscriptions {
-  display: grid;
-  grid-template-columns: minmax(0,1fr) auto;
-  align-items: center;
-  container-type: inline-size;
-}
-#work-content .work-refresh {
-  grid-column: 2;
-  grid-row: 1;
-  display: flex;
-  align-items: center;
-  margin: 0 0 15px 8px;
-}
-#work-content .work-refresh iframe { width: 28px; height: 28px; border: none; }
-#work-content [data-refresh-feedback] { font-size: 12px !important; max-width: 16em !important; }
-#work-content .limit-summary { grid-column: 1; grid-row: 1; }
-#work-content :is(.limit-status-banner,.account-limits-resource-layout) { grid-column: 1/-1; }
-#work-content .codex-accounts-panel { padding: 16px; }
-#work-content .codex-accounts-panel h2 { margin: 0 0 14px; font-size: 16px; }
-#work-content .codex-account-card-grid {
-  grid-template-columns: repeat(auto-fit,minmax(min(100%,245px),1fr));
-  gap: 14px;
-}
-#work-content .codex-account-card-body { padding: 15px; }
-#work-content .codex-account-card p { margin: 4px 0; }
-#work-content :is(.usage-row,.reset-row) strong { text-align: right; }
-#work-content .limit-progress { height: 6px; }
-@container (max-width: 550px) {
-  #work-content .resource-card { grid-column: auto; }
-  #work-content .resource-pack-grid { grid-template-columns: 1fr; }
-  #work-content .work-refresh { grid-column: 1/-1; grid-row: 2; margin-left: 0; }
-}
 @media (max-width: 600px) {
   #work-content .projects-views label { padding: 8px 5px; font-size: 13px; }
   #work-content .projects-repo { gap: 5px 8px; }

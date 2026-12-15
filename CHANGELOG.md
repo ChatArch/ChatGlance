@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Group workbench subscriptions by developer grants, Codex accounts, model limits and network traffic. Add shareable category links, an account attention filter and a model search that includes collapsed rows. Existing resource links open their category.
+
 - Add an opt-in Google AI Ultra monthly developer grant card to the authenticated main workbench. Validate dated manual or ChatBrowser observations. Keep Cloud credit status separate from Gemini API limits and never infer an available balance.
 
 - Add optional, reviewed repository summaries, purpose groups and tags to the workbench. Search within one or all organizations, filter placeholders, and share a filtered project view. Only explicitly approved annotations on public rows reach guests.

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import gemini, xmrth
-from .account_limits import _home_reset_calendar_html, render_account_limits_html
+from .account_limits import _home_reset_calendar_html
 from .page_modules import MODULES
 from .project_catalog import load_catalog
 from .project_identity import repository_owner
@@ -96,13 +96,9 @@ def content(root: Path, key: str, *, authenticated: bool) -> str:
                 site[field] = safe_external_url(site.get(field))
         return render_sites_html(data)
 
-    return (
-        '<div class="work-subscriptions"><div class="work-refresh">'
-        '<iframe title="订阅详情手动刷新" '
-        'src="/_chatglance/reset-policy/pages/?page=account-limits&amp;view=icon"></iframe></div>'
-        + render_account_limits_html(subscription_snapshot(root))
-        + "</div>"
-    )
+    from .subscription_dashboard import render_dashboard
+
+    return render_dashboard(subscription_snapshot(root))
 
 
 def calendar_widget(root: Path) -> str:

@@ -66,6 +66,16 @@ chatglance --tree
 
 在主站 `config/resource-subscriptions.yml` 的 `sources` 中启用 `azure-student-credit` 或 `openai-api-credit`，为每个来源指定与 ChatBrowser 一致的 `id`。单独配置的 ChatBrowser 每天将结果写入 `private/<type>/<id>.browser.json`。Azure for Students 也支持有日期的手工余额 `private/azure-student-credit/<id>.json`。工作台保留供应商余额日期，显示最近变化和采集错误。浏览器读数超过 36 小时未成功更新时标记为过期。
 
+## 订阅详情
+
+在主站登录后访问 `/account-limits`。默认按开发者赠金、Codex 账号、模型限额和网络流量分区，只显示已配置且有数据或同步状态的来源。点击分类可以单独查看，复制地址可保留当前分类。刷新入口在页面上方。
+
+- 赠金卡显示剩余金额或每月权益面额。展开卡片查看日期、明细和官方链接。原有的 `#gemini-ultra-credit` 链接会自动展开应用状态。
+- 账号按行对齐已用比例、北京时间的重置时刻和重置卡数量。有异常时可以只看异常。展开账号可查看最近一次成功记录、错误原因和用卡设置。
+- 模型限额默认显示三个模型。搜索框会匹配所有免费模型，清空后恢复原来的折叠状态。网络流量按服务分列，单独展示各个包的用量和有效期。
+
+这些筛选都在当前浏览器中执行。切换分类、搜索或展开明细不会发起采集或执行用卡。
+
 ## Gemini API 免费额度
 
 在主工作台的 ChatBrowser 中绑定免费项目，授权访问 Google AI Studio，并同步一次。确认 `private/gemini-api-free/free.browser.json` 已生成。在主站 `config/resource-subscriptions.yml` 的 `sources` 列表追加 `- {id: free, type: gemini-api-free, enabled: true}`。无需填写密钥、项目 ID 或账号。登录后打开订阅页即可查看。页面只读本地快照，设置 `enabled: false` 可移除卡片。

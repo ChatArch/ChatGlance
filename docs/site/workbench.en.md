@@ -66,6 +66,16 @@ Open `/projects?org=ChatArch&view=category&tag=占位` for the grouped view. Use
 
 Enable `azure-student-credit` or `openai-api-credit` under `sources` in the main runtime's `config/resource-subscriptions.yml`. Match each `id` to ChatBrowser. A separately configured daily ChatBrowser job writes `private/<type>/<id>.browser.json`. Azure for Students also accepts a dated manual balance in `private/azure-student-credit/<id>.json`. The workbench preserves the provider's balance date, displays recent changes and collection failures, and flags browser readings older than 36 hours.
 
+## Subscription details
+
+Sign in and open `/account-limits`. The overview groups configured sources by developer grants, Codex accounts, model limits and network traffic. Select a category to focus on it and copy the URL to return to it later. The manual refresh control remains at the top.
+
+- Expand a grant to see its dates, breakdown and provider links. Existing links such as `#gemini-ultra-credit` open the grant and show its application status.
+- Compare usage, reset times in Beijing and reset cards across accounts. Filter to accounts needing attention or expand one to inspect its latest observation, errors and reset settings.
+- Model limits show three models by default. Search includes collapsed rows. Clear the search to restore the previous disclosure state. The traffic section shows each provider and package separately.
+
+Switching categories, searching and opening details work locally. They do not trigger collection or consume reset cards.
+
 ## Gemini API free tier
 
 Bind a free project in ChatBrowser on the main workbench host. Allow access to Google AI Studio and sync once. Verify that `private/gemini-api-free/free.browser.json` exists. Append `- {id: free, type: gemini-api-free, enabled: true}` to `sources` in `config/resource-subscriptions.yml`. Omit keys, project IDs and account details. Open the signed-in subscriptions page to read the local observation. Use `enabled: false` to remove the card.

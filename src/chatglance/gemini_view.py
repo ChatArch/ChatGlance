@@ -89,7 +89,7 @@ def _models(rows: list[dict]) -> str:
             + _table(front) + extra + '<p class="limit-muted">RPD 每天于太平洋时间午夜重置</p>')
 
 
-def render_gemini(resource: dict, *, now: datetime) -> str:
+def render_gemini(resource: dict, *, now: datetime, compact: bool = False) -> str:
     """Display only verified free-tier peaks, with the date of the actual observation."""
     state = resource.get("status")
     if not isinstance(state, str) or state not in ("ok", *_MESSAGES):
@@ -124,18 +124,20 @@ def render_gemini(resource: dict, *, now: datetime) -> str:
 
     return f"""
 <article id="gemini-api-free" data-sync="{state}" class="codex-account-card site-style-card resource-card">
-  {_STYLE}
+  {"" if compact else _STYLE}
   <div class="codex-account-card-body">
     <div class="codex-account-card-head">
       <h3>Gemini API<span class="account-plan-tag">免费层</span></h3>
       <a href="https://aistudio.google.com/rate-limit?timeRange=last-1-day" target="_blank" rel="noopener noreferrer">Google AI Studio ↗</a>
     </div>
-    {warning}{_models(rows) if rows else ""}{footer}
+    {warning}{_models(rows) if rows else ""}
+    {'<p data-sub-empty role="status" hidden>没有匹配的免费模型</p>' if compact and rows else ""}
+    {footer}
   </div>
 </article>"""
 
 
-def render_ultra(resource: dict, *, now: datetime) -> str:
+def render_ultra(resource: dict, *, now: datetime, compact: bool = False) -> str:
     """Show one dated offer, without inferring a credit balance or billed usage."""
     status = resource.get("status")
     messages = {
@@ -190,6 +192,25 @@ def render_ultra(resource: dict, *, now: datetime) -> str:
         )
     warning = (f'<p class="credit-warning" role="status">{messages[status]}</p>'
                if status in messages else "")
+    if compact:
+        from .subscription_grants import grant_card
+
+        amount, caption = "—", messages.get(status, "等待核验")
+        details = ""
+        if grant:
+            amount = f"${grant['monthly_usd']}"
+            caption = reason
+            details = (
+                f'<p>{grant["month"]} 期 · {grant["expires_on"]} 到期</p>'
+                '<p>余额未知 · 赠金用尽后可能产生自付费用。</p>'
+                f'<p class="limit-muted">{mode} · 观测时间 {observed:%Y-%m-%d %H:%M}（北京时间）</p>'
+            )
+        return grant_card(
+            anchor="gemini-ultra-credit", title="Gemini Ultra 开发者赠金", state=status, badge=badge,
+            amount=amount, label="每月赠金", caption=caption, details_html=warning + details,
+            links=(("https://me.developers.google.com/benefits", "开发者福利"),
+                   ("https://aistudio.google.com/docs/billing#buy-credits", "抵扣规则")),
+        )
     return f"""
 <article id="gemini-ultra-credit" data-sync="{status}" class="codex-account-card site-style-card resource-card credit-card">
   <div class="codex-account-card-body">

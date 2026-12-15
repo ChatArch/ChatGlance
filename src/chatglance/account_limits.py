@@ -37,7 +37,7 @@ SECRET_KEYS = {
     "secret",
 }
 SECRET_ASSIGNMENT_PATTERN = re.compile(
-    r"\b(access_token|refresh_token|id_token|authorization|cookie|api[_-]?key|proxy|password|secret)\s*[:=]\s*\S+",
+    r"\b(access_token|refresh_token|id_token|token|authorization|cookie|api[_-]?key|proxy|password|secret)\s*[:=]\s*\S+",
     re.I,
 )
 BEARER_PATTERN = re.compile(r"Bearer\s+\S+", re.I)
@@ -317,6 +317,7 @@ def _status_label(value: str) -> str:
     labels = {
         "valid": "有效",
         "invalid_or_expired": "已失效 / 需重新登录",
+        "expired": "已过期 / 需重新登录",
         "missing": "缺少凭据",
         "probe_failed": "请求失败",
         "ok": "正常",
@@ -609,7 +610,7 @@ def _render_policy_control(profile: dict[str, Any], path: str) -> str:
     )
 
 
-def _render_quota_windows(profile: dict[str, Any]) -> str:
+def _quota_rows(profile: dict[str, Any]) -> list[tuple[int, str, dict | None]]:
     """Show each known main quota; display never selects the reset policy."""
     def duration(window):
         seconds = _safe_number(window.get("window_seconds"))
@@ -635,8 +636,12 @@ def _render_quota_windows(profile: dict[str, Any]) -> str:
         seconds = duration(selected) if selected else target
         rows.append((int(seconds) if seconds is not None and seconds > 0 else 0,
                      _quota_label(profile), selected))
+    return rows
+
+
+def _render_quota_windows(profile: dict[str, Any]) -> str:
     rendered = []
-    for seconds, label, window in rows:
+    for seconds, label, window in _quota_rows(profile):
         used = _fmt_percent(window.get("used_percent")) if window else "—"
         reset = _fmt_reset(window.get("reset_at")) if window else "—"
         value = _progress_percent(window.get("used_percent")) if window else None
@@ -661,7 +666,7 @@ _CREDIT_WARNINGS = {
 }
 
 
-def _render_credit(resource: dict[str, Any], *, today: date) -> str:
+def _render_credit(resource: dict[str, Any], *, today: date, compact: bool = False) -> str:
     from .resource_subscriptions import OPENAI_TYPE, credit_fields, credit_usd
 
     pro = resource.get("type") == OPENAI_TYPE
@@ -710,10 +715,17 @@ def _render_credit(resource: dict[str, Any], *, today: date) -> str:
         if state in _CREDIT_WARNINGS:
             retained = (" 显示上次成功值。" if success else " 显示人工核对值。") if credit else ""
             status += f'<p class="credit-warning" role="status">{_CREDIT_WARNINGS[state]}{retained}</p>'
+    message = "当前余额未知" if pro else "暂无有效余额快照"
+    if compact:
+        from .subscription_grants import balance_card
+
+        change = _credit_change(credit, resource.get("comparison")) if credit else ""
+        return balance_card(anchor=anchor, title=title, state=state, credit=credit, today=today,
+                            message=message, details_html=plan + change + status,
+                            links=((balance_url, "官方余额"), (usage_url, "费用明细")))
     if credit:
         summary = _credit_summary(credit, today, browser=browser, comparison=resource.get("comparison"))
     else:
-        message = "当前余额未知" if pro else "暂无有效余额快照"
         summary = f'<p class="limit-status-line">{message}</p>'
 
     return f"""
