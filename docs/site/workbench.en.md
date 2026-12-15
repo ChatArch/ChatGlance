@@ -7,7 +7,7 @@ The optional Python workbench serves the main site from snapshots. Guests can se
 Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install `ChatGlance[web]` and remove `server` from `modules`.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.5'
+python -m pip install 'ChatGlance[web,server]==0.5.6'
 chatglance --version
 chatglance --tree
 ```
@@ -68,13 +68,21 @@ Enable `azure-student-credit` or `openai-api-credit` under `sources` in the main
 
 ## Subscription details
 
-Sign in and open `/account-limits`. The overview groups configured sources by developer grants, Codex accounts, model limits and network traffic. Select a category to focus on it and copy the URL to return to it later. The manual refresh control remains at the top.
+Sign in and open `/account-limits`. The overview groups configured sources by developer grants, Codex accounts, model limits and network traffic. Select a category to focus on it and copy the URL to return to it later.
 
 - Expand a grant to see its dates, breakdown and provider links. Existing links such as `#gemini-ultra-credit` open the grant and show its application status.
 - Compare usage, reset times in Beijing and reset cards across accounts. Filter to accounts needing attention or expand one to inspect its latest observation, errors and reset settings.
 - Model limits show three models by default. Search includes collapsed rows. Clear the search to restore the previous disclosure state. The traffic section shows each provider and package separately.
 
 Switching categories, searching and opening details work locally. They do not trigger collection or consume reset cards.
+
+### Automatic updates and observation times
+
+The page reads the latest results every minute while visible and when you return to it. The server timestamp at the top shows when the server generated its snapshot. Open the refresh explanation beside it to see how each source updates. Times use Beijing time. Balance and expiry dates come from the provider.
+
+- The server checks Codex accounts, reset cards, public reset records, XMRth and Alibaba Cloud traffic on its schedule. Expand an account to compare the latest attempt, last successful reading and reset card check. Each source can update independently. Historical values come from earlier successful checks.
+- With Chrome running and site permissions granted, ChatBrowser checks grants and free model limits daily at 09:00 Beijing time. For timeouts, network errors, browser errors or temporarily unverifiable data, it retries up to twice, 5 and 30 minutes after the first failure. Missed retries coalesce when Chrome wakes up. The next daily check takes precedence. If a session expires, sign in again in the Chrome profile running ChatBrowser. For mismatches or missing permissions, verify the account, project and site access.
+- The refresh button starts server collection. Browser sources use the results already saved by ChatBrowser. Page updates and manual refreshes never redeem reset cards, apply grants or add prepaid funds. Independently scheduled server jobs continue to follow existing automatic reset policies.
 
 ## Gemini API free tier
 

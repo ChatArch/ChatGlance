@@ -78,7 +78,7 @@ def _checkin(record: dict | None, today: date, *, stale: bool) -> str:
     return when + "已签到" + (f" · 奖励 {reward}" if size is not None else "")
 
 
-def render_xmrth(resource: dict, *, now: datetime) -> str:
+def render_xmrth(resource: dict, *, now: datetime, compact: bool = False) -> str:
     """Keep failures visible even when the collector retains a previous reading."""
     today = now.astimezone(_BEIJING).date()
     account = resource.get("account")
@@ -95,6 +95,19 @@ def render_xmrth(resource: dict, *, now: datetime) -> str:
         warning = ('<div class="limit-status-banner" role="status"><strong style="color:var(--color-negative)">'
                    f'{_WARNINGS[state]}{notice}</strong></div>')
         timing = f'上次检查 {_time(resource.get("checked_at"))} · {timing}'
+    if compact:
+        from .subscription_refresh import local_time, timings
+
+        timing = timings(local_time(resource.get("checked_at")), local_time(resource.get("last_successful_at")),
+                         failed=state != "ok")
+        if state != "ok":
+            action = {
+                "network_error": "下次定时采集会重新查询。若持续失败，请检查采集主机连接。",
+                "auth_error": "请在 ChatClash 恢复服务商登录，之后将按计划更新。",
+                "invalid_data": "请核对 ChatClash 的订阅数据和采集配置。",
+                "overdue": "超过 90 分钟未更新，请检查定时采集任务。",
+            }[state]
+            warning += f'<p class="limit-muted">{action}</p>'
 
     details = '<p class="limit-status-line">暂无订阅数据</p>'
     if account:

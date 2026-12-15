@@ -114,7 +114,15 @@ def _site(home, root, config, auth, username, layouts):
         if key not in modules or key == "server":
             raise HTTPException(404)
         user = await operator(request, optional=key == "projects")
-        return await run_in_threadpool(fragment, key, bool(user))
+        body = await run_in_threadpool(fragment, key, bool(user))
+        if key == "account-limits":
+            # Check authorization and render current sidecars before testing freshness.
+            tag = 'W/"' + hashlib.sha256(body.encode()).hexdigest() + '"'
+            headers = {"ETag": tag}
+            if request.headers.get("if-none-match") == tag:
+                return Response(status_code=304, headers=headers)
+            return HTMLResponse(body, headers=headers)
+        return body
 
     def render(key, user, custom):
         private = bool(user)

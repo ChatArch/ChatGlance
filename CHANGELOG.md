@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.5.6 - 2026-12-16
+
+- Check authenticated subscription snapshots every minute while the page is visible and when returning to it. Preserve filters, searches, disclosures and active controls. Revalidate private data before returning a conditional response.
+- Show last successful observations separately from failed attempts, including each account’s reset credits. Mark unavailable sources and explain automatic retries.
+
 - Group workbench subscriptions by developer grants, Codex accounts, model limits and network traffic. Add shareable category links, an account attention filter and a model search that includes collapsed rows. Existing resource links open their category.
 
 - Add an opt-in Google AI Ultra monthly developer grant card to the authenticated main workbench. Validate dated manual or ChatBrowser observations. Keep Cloud credit status separate from Gemini API limits and never infer an available balance.

@@ -90,7 +90,8 @@ def test_stale_and_error_are_visible_while_diagnostics_are_escaped_and_collapsed
     assert "历史值" in summary and "需重新登录" in summary
     assert "Plus &amp; &lt;x&gt;" in summary and "&lt;demo&gt;" in summary
     assert "401" not in summary and "401 &lt;broken&gt;" in details
-    assert "2027-01-29T18:00:00+08:00" in details
+    assert "上次成功 01-29 18:00" in summary
+    assert "上次成功 2027-01-29 18:00" in details and "核对该账号的登录授权" in details
     assert "private" not in output and "<broken>" not in output
 
 
@@ -103,3 +104,31 @@ def test_read_only_or_invalid_path_hides_controls_but_keeps_policy(controls, pat
 
 def test_empty_profiles():
     assert "暂无 Codex 账号数据" in render()
+
+
+def test_failed_probe_and_reset_card_have_independent_check_times():
+    profile = account()
+    profile.update(status="partial", credential_status="valid", using_last_known_values=True,
+                   observed_at="2027-01-30T04:15:00Z", last_successful_at="2027-01-29T10:00:00Z",
+                   reset_credits={"status": "count_only", "available_count": 1,
+                                  "checked_at": "2027-01-30T04:14:00Z"})
+    summary, details = render(profile).split("</summary>")
+    assert "上次成功 01-29 18:00" in summary and "重置卡详情不完整" in summary
+    assert "上次尝试 2027-01-30 12:15" in details and "上次成功 2027-01-29 18:00" in details
+    assert "重置卡检查 2027-01-30 12:14" in details and "详情不完整，不执行" in details
+
+
+def test_failed_observation_never_becomes_a_success_or_leaks_invalid_timestamp_text():
+    profile = account()
+    profile.update(status="error", observed_at="2027-01-30T04:15:00Z", last_successful_at="token=private")
+    output = render(profile)
+    assert "上次尝试 2027-01-30 12:15" in output and "暂无成功记录" in output
+    assert "上次成功 2027-01-30" not in output and "private" not in output
+
+
+@pytest.mark.parametrize("cards", [None, {}, {"status": "ok", "available_count": True},
+                                   {"status": "ok", "available_count": -1}])
+def test_missing_reset_credit_counts_are_flagged(cards):
+    output = render({**account(), "reset_credits": cards}, controls=False)
+    assert 'data-account-state="attention"' in output and "重置卡未知" in output
+    assert "已核对" not in output and "data-account-key=" in output

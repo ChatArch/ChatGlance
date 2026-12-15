@@ -121,6 +121,13 @@ def render_gemini(resource: dict, *, now: datetime, compact: bool = False) -> st
     if rows:
         timing.append(f"观测时间 {success:%Y-%m-%d %H:%M}")
     footer = f'<p class="limit-muted">{" · ".join(timing)}（北京时间）</p>' if timing else ""
+    if compact:
+        from .subscription_refresh import browser_action, timings
+
+        activity = timings(checked, success if rows else None, failed=state != "ok")
+        footer = f'<p class="limit-muted">ChatBrowser · {activity}（北京时间）</p>'
+        if state != "ok":
+            warning += f'<p class="limit-muted">{browser_action(state)}</p>'
 
     return f"""
 <article id="gemini-api-free" data-sync="{state}" class="codex-account-card site-style-card resource-card">
@@ -194,6 +201,7 @@ def render_ultra(resource: dict, *, now: datetime, compact: bool = False) -> str
                if status in messages else "")
     if compact:
         from .subscription_grants import grant_card
+        from .subscription_refresh import browser_action, timings
 
         amount, caption = "—", messages.get(status, "等待核验")
         details = ""
@@ -203,11 +211,20 @@ def render_ultra(resource: dict, *, now: datetime, compact: bool = False) -> str
             details = (
                 f'<p>{grant["month"]} 期 · {grant["expires_on"]} 到期</p>'
                 '<p>余额未知 · 赠金用尽后可能产生自付费用。</p>'
-                f'<p class="limit-muted">{mode} · 观测时间 {observed:%Y-%m-%d %H:%M}（北京时间）</p>'
             )
+        if grant and resource.get("browser") is not True:
+            observation = f"人工核验 {observed:%m-%d %H:%M}"
+            details += f'<p class="limit-muted">人工核验 {observed:%Y-%m-%d %H:%M}（北京时间）</p>'
+        else:
+            success = observed if grant else None
+            observation = f"上次成功 {success:%m-%d %H:%M}" if success else "尚无本期核验结果"
+            activity = timings(checked, success, failed=status in messages)
+            details += f'<p class="limit-muted">ChatBrowser · {activity}（北京时间）</p>'
+        if status in messages:
+            details += f'<p>{browser_action(status)}</p>'
         return grant_card(
             anchor="gemini-ultra-credit", title="Gemini Ultra 开发者赠金", state=status, badge=badge,
-            amount=amount, label="每月赠金", caption=caption, details_html=warning + details,
+            amount=amount, label="每月赠金", observation=observation, caption=caption, details_html=warning + details,
             links=(("https://me.developers.google.com/benefits", "开发者福利"),
                    ("https://aistudio.google.com/docs/billing#buy-credits", "抵扣规则")),
         )

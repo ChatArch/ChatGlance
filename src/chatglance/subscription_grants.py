@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import date
 from html import escape
 
+from .subscription_refresh import browser_action, local_time, timings
+
 # Decorative marks are local. No third-party image or font requests on private pages.
 _MARKS = {
     "openai-api-credit": (
@@ -25,7 +27,7 @@ _MARKS = {
 }
 
 
-def grant_card(*, anchor: str, title: str, state: str, badge: str, amount: str,
+def grant_card(*, anchor: str, title: str, state: str, badge: str, amount: str, observation: str,
                label: str, caption: str, details_html: str, links: tuple, meter_html: str = "") -> str:
     """Only the pre-rendered details and meter contain markup."""
     actions = "".join(
@@ -42,6 +44,7 @@ def grant_card(*, anchor: str, title: str, state: str, badge: str, amount: str,
   </div>
   <div class="sub-value"><strong>{escape(amount)}</strong><span>{escape(label)}</span></div>
   {meter_html}
+  <p class="sub-observation">{escape(observation)}</p>
   <details>
     <summary>{escape(caption)}</summary>
     <div class="sub-breakdown">{details_html}<div class="credit-links">{actions}</div></div>
@@ -49,17 +52,47 @@ def grant_card(*, anchor: str, title: str, state: str, badge: str, amount: str,
 </article>"""
 
 
-def balance_card(*, anchor: str, title: str, state: str, credit: dict | None, today: date,
+def balance_card(*, anchor: str, title: str, state: str, credit: dict | None, today: date, resource: dict,
                  message: str, details_html: str, links: tuple) -> str:
-    badge = {"manual": "人工核对", "ok": "已同步", "pending": "待同步"}.get(state, "待核对")
+    badge = {
+        "manual": "人工核对", "ok": "已同步", "pending": "待同步", "auth_required": "登录已失效",
+        "account_mismatch": "账号不符", "invalid_data": "无法核验", "timeout": "采集超时",
+        "network_error": "网络异常", "overdue": "读数过期", "browser_error": "采集失败",
+    }.get(state, "待核对")
     value, label, meter = "—", message, ""
     caption = "同步详情"
+    checked = local_time(resource.get("checked_at"))
+    success = local_time(resource.get("last_successful_at"))
+    if checked and success and success > checked:
+        success = None
+    if state == "manual":
+        observation = f"人工核对 {credit['observed_on']}" if credit else "暂无有效核对日期"
+        if not credit:
+            badge = "待核对"
+            details_html += '<p>请核对官方余额和有效期，再更新人工记录。</p>'
+    else:
+        observation = f"上次成功 {success:%m-%d %H:%M}" if success else "暂无成功记录"
+        if state == "pending":
+            observation = "尚未同步"
+        elif credit and not success:
+            observation = f"人工核对 {credit['observed_on']}"
+        activity = timings(checked, success, failed=state != "ok")
+        details_html += f'<p class="limit-muted">ChatBrowser · {activity}（北京时间）</p>'
+        if state != "ok":
+            retained = ("显示上次成功值。" if success else "显示人工核对值。") if credit else ""
+            warning = {
+                "overdue": "超过 36 小时未成功采集。",
+                "account_mismatch": "账号或订阅不匹配。",
+                "invalid_data": "无法核验余额数据。",
+            }.get(state, "")
+            details_html += f'<p class="credit-warning" role="status">{warning}{retained}{browser_action(state)}</p>'
     if credit:
         left, total = credit["remaining_usd"], credit["total_usd"]
         observed, expires = credit["observed_on"], credit["expires_on"]
         days = (expires - today).days
-        if (today - observed).days >= 7:
+        if (today - observed).days >= 7 and state in {"ok", "manual"}:
             badge = "待核对"
+            details_html += '<p class="credit-warning">供应商余额日期距今已满 7 天，请核对官方余额。</p>'
         if days < 0:
             badge, label = "已到期", "到期前余额"
         else:
@@ -77,4 +110,5 @@ def balance_card(*, anchor: str, title: str, state: str, credit: dict | None, to
             f'<p>数据截至 {observed}</p>' + details_html
         )
     return grant_card(anchor=anchor, title=title, state=state, badge=badge, amount=value, label=label,
-                      caption=caption, details_html=details_html, links=links, meter_html=meter)
+                      caption=caption, observation=observation,
+                      details_html=details_html, links=links, meter_html=meter)

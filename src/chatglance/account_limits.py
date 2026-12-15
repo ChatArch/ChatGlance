@@ -701,7 +701,7 @@ def _render_credit(resource: dict[str, Any], *, today: date, compact: bool = Fal
     if browser and (state not in (*_CREDIT_WARNINGS, "ok", "pending") or (state == "ok" and not credit)):
         state = "invalid_data"
     status = ""
-    if browser:
+    if browser and not compact:
         success = resource.get("last_successful_at")
         checked = resource.get("checked_at")
         timings = ["Chrome 自动采集"]
@@ -721,7 +721,7 @@ def _render_credit(resource: dict[str, Any], *, today: date, compact: bool = Fal
 
         change = _credit_change(credit, resource.get("comparison")) if credit else ""
         return balance_card(anchor=anchor, title=title, state=state, credit=credit, today=today,
-                            message=message, details_html=plan + change + status,
+                            message=message, details_html=plan + change, resource=resource,
                             links=((balance_url, "官方余额"), (usage_url, "费用明细")))
     if credit:
         summary = _credit_summary(credit, today, browser=browser, comparison=resource.get("comparison"))

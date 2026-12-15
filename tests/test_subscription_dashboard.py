@@ -43,6 +43,63 @@ def test_empty_snapshot_keeps_refresh_and_omits_empty_sections():
     assert output.count("/_chatglance/reset-policy/pages/?page=account-limits&amp;view=icon") == 1
 
 
+def test_refresh_help_distinguishes_server_snapshot_and_browser_reads():
+    output = render_dashboard({"generated_at": "2028-02-28T16:14:00Z",
+                               "resources": [{**BALANCE, "checked_at": STAMP}]})
+    assert "服务端 02-29 00:14" in output and "上次成功 02-29 00:05" in output
+    assert 'popovertarget="sub-refresh-scope"' in output and "浏览器来源只重读" in output
+    assert "可见时每分钟" in output and "回到本页时" in output
+    assert "ChatBrowser" in output and "北京时间 09:00" in output and "第 5 和第 30 分钟" in output
+    assert "手动刷新均不消耗重置卡" in output and "数据截至 2028-02-28" in output
+
+
+def test_calendar_outage_is_separate_from_healthy_codex_profile():
+    output = render_dashboard({
+        "codex": [{"profile": "example", "observed_at": STAMP,
+                   "reset_credits": {"status": "ok", "available_count": 0},
+                   "windows": [{"window_seconds": 604800, "used_percent": 42}]}],
+        "codex_reset": {"status": "error", "using_last_known_values": True,
+                        "last_successful_at": "2028-02-27T17:20:00Z"},
+    })
+    assert 'data-account-state="ok"' in output and "上次成功 02-29 00:05" in output
+    assert "公开重置记录显示历史值" in output and "上次成功 2028-02-28 01:20" in output
+
+
+@pytest.mark.parametrize("source", [
+    {**BALANCE, "status": "timeout"},
+    {**OFFER, "status": "timeout", "browser": True},
+    {"type": gemini.TYPE, "status": "timeout", "last_successful_at": STAMP,
+     "quota": {"tier": "free", "window_days": 1,
+               "models": [{"name": "Gemini Example", "rpm": [2, 3], "rpd": None, "tpm": None}]}},
+])
+def test_browser_timeout_preserves_attempt_and_previous_success(source):
+    output = render_dashboard({"resources": [{**source, "checked_at": "2028-02-28T16:12:00Z"}]})
+    assert "上次尝试 2028-02-29 00:12" in output and "上次成功 2028-02-29 00:05" in output
+    card = output.split('<article id="', 1)[1]
+    assert "ChatBrowser 自动重试" in card and "第 5 和第 30 分钟" in card
+    assert "重新加载本页" not in output and "刷新本页" not in output
+
+
+def test_manual_and_overdue_credit_observations_are_labeled_separately():
+    output = render_dashboard({"resources": [
+        {**BALANCE, "type": AZURE_TYPE, "last_successful_at": None},
+        {**BALANCE, "status": "overdue", "last_successful_at": "2028-02-25T16:30:00Z"},
+    ]})
+    assert "人工核对 2028-02-28" in output and "读数过期" in output
+    assert "超过 36 小时" in output and "上次成功 2028-02-26 00:30" in output
+
+
+def test_traffic_failure_times_and_recovery_actions_are_provider_specific():
+    failed = {"checked_at": "2028-02-28T16:12:00Z", "last_successful_at": STAMP}
+    output = render_dashboard({"resources": [
+        {**failed, "type": SOURCE_TYPE, "status": "permission_denied", "stale": True, "records": [PACKAGE]},
+        {**failed, "type": xmrth.TYPE, "status": "auth_error"},
+    ]})
+    assert output.count("上次尝试 2028-02-29 00:12") == 2
+    assert output.count("上次成功 2028-02-29 00:05") == 2
+    assert "核对资源包查询权限" in output and "在 ChatClash 恢复服务商登录" in output
+
+
 def test_group_navigation_and_existing_deep_links_resolve_once():
     output = render_dashboard({
         "generated_at": STAMP,
@@ -61,7 +118,7 @@ def test_group_navigation_and_existing_deep_links_resolve_once():
     for anchor in ("openai-api-credit", "azure-for-students", "gemini-ultra-credit",
                    "gemini-api-free", "xmrth", "aliyun-shared-traffic"):
         assert output.count(f'id="{anchor}"') == 1
-    assert "更新于 02-29 00:05" in output
+    assert "服务端 02-29 00:05" in output
     assert 'data-account-state="attention"' in output and "data-sub-attention" in output
     assert "data-sub-model" not in output and "等待首次采集免费额度" in output
     assert output.count("$62.50") == 2
@@ -167,7 +224,8 @@ def test_dashboard_navigation_and_filters_in_browser(tmp_path):
     body = render_dashboard({
         "resources": [OFFER, BALANCE, data],
         "codex": [
-            {"profile": "alpha", "windows": [{"window_seconds": 604800, "used_percent": 70}]},
+            {"profile": "alpha", "reset_credits": {"status": "ok", "available_count": 0},
+             "windows": [{"window_seconds": 604800, "used_percent": 70}]},
             {"profile": "beta", "status": "error", "error": "401"},
         ],
     })

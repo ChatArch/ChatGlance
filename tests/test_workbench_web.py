@@ -306,9 +306,18 @@ def test_private_grants_update_without_general_refresh(client, root):
     assert "ChatGPT Pro" not in client.get("/").text
     login(client)
     assert "尚未同步" in client.get("/account-limits").text
+    initial = client.get(api)
+    tag = initial.headers["etag"]
+    assert tag.startswith('W/"')
+    conditional = {"If-None-Match": tag}
+    unchanged = client.get(api, headers=conditional)
+    assert unchanged.status_code == 304 and not unchanged.content and unchanged.headers["etag"] == tag
+    assert client.get(PUBLIC + api, headers=conditional).status_code == 401
     sidecar.write_text(json.dumps(dict(schema=1, status="auth_required", attempted_at="2025-01-01T00:00:00Z",
                                       last_success_at=None, balance=None, history=[])))
-    assert "登录已失效" in client.get(api).text
+    latest = client.get(api, headers=conditional)
+    assert latest.status_code == 200 and latest.headers["etag"] != tag
+    assert "登录已失效" in latest.text
     assert "当前余额未知" in client.get("/account-limits").text
     assert client.get(PUBLIC + api).status_code == 401
 

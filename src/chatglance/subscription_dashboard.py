@@ -11,6 +11,7 @@ from .account_limits import (
 from .gemini_view import render_gemini, render_ultra
 from .resource_subscriptions import AZURE_TYPE, OPENAI_TYPE, SOURCE_TYPE, SOURCE_URL
 from .subscription_accounts import render_accounts
+from .subscription_refresh import local_time, timings
 from .xmrth_view import render_xmrth
 
 _ICONS = {
@@ -25,6 +26,18 @@ _ICONS = {
 
 def _icon(name: str) -> str:
     return f'<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="{_ICONS[name]}"/></svg>'
+
+
+def _reset_status(reset: dict) -> str:
+    if reset["status"] == "skipped":
+        return ""
+    success = local_time(reset["last_successful_at"])
+    stamp = f"上次成功 {success:%Y-%m-%d %H:%M}" if success else "暂无成功记录"
+    if reset["status"] == "ok" and not reset["using_last_known_values"]:
+        return f'<p class="sub-calendar limit-muted">公开重置记录 · {stamp}（北京时间）</p>' if success else ""
+    note = "显示历史值" if reset["using_last_known_values"] else "暂不可用"
+    return (f'<p class="sub-calendar sub-warning" role="status">公开重置记录{note} · {stamp}（北京时间）。'
+            '下次定时采集会重新查询，账号额度单独更新。</p>')
 
 
 def _traffic(resource: dict) -> str:
@@ -66,17 +79,26 @@ def _traffic(resource: dict) -> str:
             f'<p>到期 {html_text(_fmt_reset(record.get("expires_at")))}</p></details></div>'
         )
     note = f'<p class="limit-muted">另有 {exhausted} 个已耗尽资源包</p>' if exhausted else ""
-    last = html_text(_fmt_reset(resource.get("last_successful_at")))
-    checked = html_text(_fmt_reset(resource.get("checked_at")))
-    notice = (f'<p class="limit-status-line" role="status">{state} · 上次检查 {checked}</p>'
-              if status != "ok" or resource.get("stale") else "")
+    failed = status not in ("ok", "empty") or bool(resource.get("stale"))
+    activity = timings(local_time(resource.get("checked_at")), local_time(resource.get("last_successful_at")),
+                       failed=failed)
+    notice = ""
+    if failed:
+        action = {
+            "permission_denied": "请核对资源包查询权限。",
+            "auth_error": "请核对阿里云采集凭据。",
+            "network_error": "下次定时采集会重新查询。若持续失败，请检查网络连接。",
+        }.get(status if isinstance(status, str) else "", "请核对阿里云资源包数据。")
+        notice = f'<p class="limit-status-line sub-warning" role="status">{state}。{action}</p>'
+    elif status == "empty":
+        notice = f'<p class="limit-status-line">{state}</p>'
     return f"""
 <article id="aliyun-shared-traffic" class="resource-card">
   <div class="codex-account-card-head"><h3>阿里云公网共享流量</h3>
     <a href="{SOURCE_URL}" target="_blank" rel="noopener noreferrer">资源包 API ↗</a></div>
   {notice}
   <div class="resource-pack-grid">{''.join(active)}</div>{note}
-  <p class="limit-muted">上次成功 {last}（北京时间）</p>
+  <p class="limit-muted">{activity}（北京时间）</p>
 </article>"""
 
 
@@ -108,7 +130,8 @@ def render_dashboard(data: dict) -> str:
     if count:
         tools = (f'<div class="sub-account-tools"><span class="sub-note">{count} 个账号</span>'
                  '<button type="button" data-sub-attention hidden aria-pressed="false">只看异常</button></div>')
-        section("accounts", "Codex 账号", render_accounts(normalized, allow_controls=True), tools)
+        calendar = _reset_status(normalized["codex_reset"])
+        section("accounts", "Codex 账号", render_accounts(normalized, allow_controls=True) + calendar, tools)
     if gemini.TYPE in resources:
         models = render_gemini(resources[gemini.TYPE], now=now, compact=True)
         tools = (f'<label class="sub-search">{_icon("search")}<input type="search" data-sub-model '
@@ -116,21 +139,34 @@ def render_dashboard(data: dict) -> str:
         section("models", "模型限额", models, tools if "<tbody>" in models else "")
     traffic = []
     if xmrth.TYPE in resources:
-        traffic.append(render_xmrth(resources[xmrth.TYPE], now=now))
+        traffic.append(render_xmrth(resources[xmrth.TYPE], now=now, compact=True))
     if SOURCE_TYPE in resources:
         traffic.append(_traffic(resources[SOURCE_TYPE]))
     if traffic:
         section("traffic", "网络流量", '<div class="sub-network">' + "".join(traffic) + "</div>")
-    stamp = _fmt_reset(normalized["generated_at"])
-    time_label = html_text(stamp[5:] if len(stamp) == 16 else stamp)
+    stamp = local_time(normalized["generated_at"])
+    time_label = f"{stamp:%m-%d %H:%M}" if stamp else "时间未知"
+    full_time = f"{stamp:%Y-%m-%d %H:%M}" if stamp else "时间未知"
     empty = '<p class="sub-empty">暂无订阅数据</p>'
     return f"""
 <div id="subscription-dashboard" class="work-subscriptions">
   <div class="sub-toolbar">
     <nav aria-label="订阅分类">{''.join(nav)}</nav>
-    <div class="work-refresh"><span title="工作台数据观测时间（北京时间）">更新于 {time_label}</span>
+    <div class="work-refresh"><span title="服务端快照生成时间（北京时间）">服务端 {time_label}</span>
+      <button class="sub-refresh-help" type="button" popovertarget="sub-refresh-scope">刷新范围</button>
       <iframe title="订阅详情手动刷新" src="/_chatglance/reset-policy/pages/?page=account-limits&amp;view=icon"></iframe>
     </div>
+  </div>
+  <p id="sub-live-status" class="sub-warning" role="status" hidden></p>
+  <div id="sub-refresh-scope" popover aria-labelledby="sub-refresh-title">
+    <header><h3 id="sub-refresh-title">刷新范围</h3>
+      <button type="button" aria-label="关闭刷新说明" popovertarget="sub-refresh-scope" popovertargetaction="hide">×</button>
+    </header>
+    <p><strong>页面自动更新</strong> 本页可见时每分钟读取最新结果，回到本页时也会更新。各项采集时间见对应卡片或账号。</p>
+    <p><strong>服务端</strong> 按计划采集 Codex 额度、重置卡、公开重置记录和网络流量。快照生成于 {full_time}（北京时间）。</p>
+    <p><strong>ChatBrowser</strong> 每天北京时间 09:00 采集已配置的赠金和免费模型限额。
+      遇到临时错误，首次失败后第 5 和第 30 分钟各自动重试一次。</p>
+    <p>刷新按钮只触发服务端采集，浏览器来源只重读已保存的结果。页面自动更新和手动刷新均不消耗重置卡、领取赠金或充值。</p>
   </div>
   {''.join(sections) or empty}
 </div>"""
