@@ -37,7 +37,7 @@ SECRET_KEYS = {
     "secret",
 }
 SECRET_ASSIGNMENT_PATTERN = re.compile(
-    r"\b(access_token|refresh_token|id_token|authorization|cookie|api[_-]?key|proxy|password|secret)\s*[:=]\s*\S+",
+    r"\b(access_token|refresh_token|id_token|token|authorization|cookie|api[_-]?key|proxy|password|secret)\s*[:=]\s*\S+",
     re.I,
 )
 BEARER_PATTERN = re.compile(r"Bearer\s+\S+", re.I)
@@ -317,6 +317,7 @@ def _status_label(value: str) -> str:
     labels = {
         "valid": "有效",
         "invalid_or_expired": "已失效 / 需重新登录",
+        "expired": "已过期 / 需重新登录",
         "missing": "缺少凭据",
         "probe_failed": "请求失败",
         "ok": "正常",
@@ -609,7 +610,7 @@ def _render_policy_control(profile: dict[str, Any], path: str) -> str:
     )
 
 
-def _render_quota_windows(profile: dict[str, Any]) -> str:
+def _quota_rows(profile: dict[str, Any]) -> list[tuple[int, str, dict | None]]:
     """Show each known main quota; display never selects the reset policy."""
     def duration(window):
         seconds = _safe_number(window.get("window_seconds"))
@@ -635,8 +636,12 @@ def _render_quota_windows(profile: dict[str, Any]) -> str:
         seconds = duration(selected) if selected else target
         rows.append((int(seconds) if seconds is not None and seconds > 0 else 0,
                      _quota_label(profile), selected))
+    return rows
+
+
+def _render_quota_windows(profile: dict[str, Any]) -> str:
     rendered = []
-    for seconds, label, window in rows:
+    for seconds, label, window in _quota_rows(profile):
         used = _fmt_percent(window.get("used_percent")) if window else "—"
         reset = _fmt_reset(window.get("reset_at")) if window else "—"
         value = _progress_percent(window.get("used_percent")) if window else None
@@ -661,7 +666,7 @@ _CREDIT_WARNINGS = {
 }
 
 
-def _render_credit(resource: dict[str, Any], *, today: date) -> str:
+def _render_credit(resource: dict[str, Any], *, today: date, compact: bool = False) -> str:
     from .resource_subscriptions import OPENAI_TYPE, credit_fields, credit_usd
 
     pro = resource.get("type") == OPENAI_TYPE
@@ -696,7 +701,7 @@ def _render_credit(resource: dict[str, Any], *, today: date) -> str:
     if browser and (state not in (*_CREDIT_WARNINGS, "ok", "pending") or (state == "ok" and not credit)):
         state = "invalid_data"
     status = ""
-    if browser:
+    if browser and not compact:
         success = resource.get("last_successful_at")
         checked = resource.get("checked_at")
         timings = ["Chrome 自动采集"]
@@ -710,10 +715,17 @@ def _render_credit(resource: dict[str, Any], *, today: date) -> str:
         if state in _CREDIT_WARNINGS:
             retained = (" 显示上次成功值。" if success else " 显示人工核对值。") if credit else ""
             status += f'<p class="credit-warning" role="status">{_CREDIT_WARNINGS[state]}{retained}</p>'
+    message = "当前余额未知" if pro else "暂无有效余额快照"
+    if compact:
+        from .subscription_grants import balance_card
+
+        change = _credit_change(credit, resource.get("comparison")) if credit else ""
+        return balance_card(anchor=anchor, title=title, state=state, credit=credit, today=today,
+                            message=message, details_html=plan + change, resource=resource,
+                            links=((balance_url, "官方余额"), (usage_url, "费用明细")))
     if credit:
         summary = _credit_summary(credit, today, browser=browser, comparison=resource.get("comparison"))
     else:
-        message = "当前余额未知" if pro else "暂无有效余额快照"
         summary = f'<p class="limit-status-line">{message}</p>'
 
     return f"""
@@ -784,6 +796,9 @@ def _credit_summary(credit: dict[str, Any], today: date, *, browser: bool, compa
 
 def render_account_limits_html(data: dict[str, Any], *, allow_controls: bool = True) -> str:
     from .resource_subscriptions import CREDIT_TYPES, SOURCE_URL
+    from .gemini import TYPE as GEMINI_TYPE
+    from .gemini import ULTRA_TYPE
+    from .gemini_view import render_gemini, render_ultra
     from .xmrth import TYPE as XMRTH_TYPE
     from .xmrth_view import render_xmrth
     normalized = normalize_account_limits_data(data)
@@ -835,6 +850,12 @@ def render_account_limits_html(data: dict[str, Any], *, allow_controls: bool = T
         "network_error": "网络错误，当前用量未知", "invalid_data": "数据异常，当前用量未知",
     }
     for resource in normalized["resources"]:
+        if resource.get("type") == ULTRA_TYPE:
+            resource_cards.append(render_ultra(resource, now=datetime.now(BEIJING_TIMEZONE)))
+            continue
+        if resource.get("type") == GEMINI_TYPE:
+            resource_cards.append(render_gemini(resource, now=datetime.now(BEIJING_TIMEZONE)))
+            continue
         if resource.get("type") == XMRTH_TYPE:
             resource_cards.append(render_xmrth(resource, now=datetime.now(BEIJING_TIMEZONE)))
             continue

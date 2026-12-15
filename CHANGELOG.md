@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.5.6 - 2026-12-16
+
+- Check authenticated subscription snapshots every minute while the page is visible and when returning to it. Preserve filters, searches, disclosures and active controls. Revalidate private data before returning a conditional response.
+- Show last successful observations separately from failed attempts, including each account’s reset credits. Mark unavailable sources and explain automatic retries.
+
+- Group workbench subscriptions by developer grants, Codex accounts, model limits and network traffic. Add shareable category links, an account attention filter and a model search that includes collapsed rows. Existing resource links open their category.
+
+- Add an opt-in Google AI Ultra monthly developer grant card to the authenticated main workbench. Validate dated manual or ChatBrowser observations. Keep Cloud credit status separate from Gemini API limits and never infer an available balance.
+
+- Add optional, reviewed repository summaries, purpose groups and tags to the workbench. Search within one or all organizations, filter placeholders, and share a filtered project view. Only explicitly approved annotations on public rows reach guests.
+
+- Display Google AI Studio free-tier rate limits in the signed-in main workbench. Read a daily ChatBrowser observation of peak requests and input tokens per model. Hide cached values if the project or tier changes. No API key is needed in ChatGlance.
+
 ## 0.5.5 - 2026-12-15
 
 - Add an opt-in personal workbench for the main runtime. ChatLogin isolates sessions by origin. Guests see public projects and bookmarks. Signed-in users can arrange pages and widgets, save notes and links, view the reset calendar and manage subscription controls.

@@ -7,7 +7,7 @@ The optional Python workbench serves the main site from snapshots. Guests can se
 Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install `ChatGlance[web]` and remove `server` from `modules`.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.5'
+python -m pip install 'ChatGlance[web,server]==0.5.6'
 chatglance --version
 chatglance --tree
 ```
@@ -41,9 +41,60 @@ Sign in and create a page at `/p/<slug>`. Edit the page to arrange widgets, note
 - **Projects** support `chatglance refresh projects --projects-owner ChatArch,OmniCAS`. Filter by organization in the multi-owner toolbar. Guests see counts from public repositories only. Published package probes run only for the first owner.
 - **Sites** optionally use `uptime_origin` for an accessible HTTPS Gatus root. The collector reads names, success flags, times and HTTP status codes for the first 100 default-group monitors. Unregistered sites have unknown status. Collection failures retain the previous snapshot. An explicit database takes precedence.
 
+### Repository annotations
+
+Add an owner-only `config/project-catalog.json` to the main runtime. Key reviewed entries by full repository name. Replace the file atomically and reload the page. Scheduled refreshes preserve this file.
+
+```json
+{
+  "ChatArch/Example": {
+    "category": "模板与脚手架",
+    "tags": ["包骨架", "占位"],
+    "summary": "仅保留命令入口，尚无业务实现。",
+    "public": true
+  }
+}
+```
+
+A repository must already be visible in the viewer’s snapshot. Review public text before using `public: true`, the only setting that permits guest access to an annotation. Each record requires a category of up to 32 characters. Optional fields include at most eight tags of 24 characters each and a summary of up to 240 characters. Names are case insensitive. Duplicate or invalid entries are ignored. Unreviewed rows appear under 待归类. With no matches, the original repository type groups remain.
+
+Group by main purpose and tag reusable templates with 模板. The 占位 tag is reserved for ChatArch placeholders such as bare scaffolds, plans and minimal examples without useful functionality. Use the 占位 shortcut to show them or select 排除占位 in the tag menu to hide them. Reassess entries after renames, transfers, visibility changes and new implementations. Tags stay in the workbench and never update GitHub.
+
+Open `/projects?org=ChatArch&view=category&tag=占位` for the grouped view. Use the optional `category` parameter to select a purpose. Local search and filters apply across all four views. The PR-issue count includes only repositories with open work. The table retains the original type reported by the collector.
+
 ## Subscriptions and browser credits
 
 Enable `azure-student-credit` or `openai-api-credit` under `sources` in the main runtime's `config/resource-subscriptions.yml`. Match each `id` to ChatBrowser. A separately configured daily ChatBrowser job writes `private/<type>/<id>.browser.json`. Azure for Students also accepts a dated manual balance in `private/azure-student-credit/<id>.json`. The workbench preserves the provider's balance date, displays recent changes and collection failures, and flags browser readings older than 36 hours.
+
+## Subscription details
+
+Sign in and open `/account-limits`. The overview groups configured sources by developer grants, Codex accounts, model limits and network traffic. Select a category to focus on it and copy the URL to return to it later.
+
+- Expand a grant to see its dates, breakdown and provider links. Existing links such as `#gemini-ultra-credit` open the grant and show its application status.
+- Compare usage, reset times in Beijing and reset cards across accounts. Filter to accounts needing attention or expand one to inspect its latest observation, errors and reset settings.
+- Model limits show three models by default. Search includes collapsed rows. Clear the search to restore the previous disclosure state. The traffic section shows each provider and package separately.
+
+Switching categories, searching and opening details work locally. They do not trigger collection or consume reset cards.
+
+### Automatic updates and observation times
+
+The page reads the latest results every minute while visible and when you return to it. The server timestamp at the top shows when the server generated its snapshot. Open the refresh explanation beside it to see how each source updates. Times use Beijing time. Balance and expiry dates come from the provider.
+
+- The server checks Codex accounts, reset cards, public reset records, XMRth and Alibaba Cloud traffic on its schedule. Expand an account to compare the latest attempt, last successful reading and reset card check. Each source can update independently. Historical values come from earlier successful checks.
+- With Chrome running and site permissions granted, ChatBrowser checks grants and free model limits daily at 09:00 Beijing time. For timeouts, network errors, browser errors or temporarily unverifiable data, it retries up to twice, 5 and 30 minutes after the first failure. Missed retries coalesce when Chrome wakes up. The next daily check takes precedence. If a session expires, sign in again in the Chrome profile running ChatBrowser. For mismatches or missing permissions, verify the account, project and site access.
+- The refresh button starts server collection. Browser sources use the results already saved by ChatBrowser. Page updates and manual refreshes never redeem reset cards, apply grants or add prepaid funds. Independently scheduled server jobs continue to follow existing automatic reset policies.
+
+## Gemini API free tier
+
+Bind a free project in ChatBrowser on the main workbench host. Allow access to Google AI Studio and sync once. Verify that `private/gemini-api-free/free.browser.json` exists. Append `- {id: free, type: gemini-api-free, enabled: true}` to `sources` in `config/resource-subscriptions.yml`. Omit keys, project IDs and account details. Open the signed-in subscriptions page to read the local observation. Use `enabled: false` to remove the card.
+
+[AI Studio](https://aistudio.google.com/rate-limit?timeRange=last-1-day) reports peaks over the past day against each model’s project-wide limits for requests per minute (RPM), input tokens per minute (TPM) and requests per day (RPD). Daily limits reset at midnight Pacific time. Peaks cannot establish today’s remaining allowance. The card lists models with a free allowance, distinguishes missing and unlimited values, flags readings older than 36 hours and hides old data on a project mismatch or tier change.
+
+## Gemini Ultra developer grant
+
+Append `- {id: ultra, type: gemini-ultra-credit, enabled: true}` to the main runtime’s `sources` list in `config/resource-subscriptions.yml`. This signed-in card shows the monthly offer, expiry, billing account availability and application status from [Developer Program benefits](https://me.developers.google.com/benefits). Check billing for the available balance. Eligible credits take priority, then usage can incur charges or draw on prepaid funds. See [billing rules](https://aistudio.google.com/docs/billing#buy-credits).
+
+Bind an account digest in ChatBrowser and optionally grant access to the benefits site. The collector reads the offer without applying credits or making payments. It writes `private/gemini-ultra-credit/ultra.browser.json`. Before the first sync, an owner-only `ultra.json` in the same folder can carry a manual observation, for example `{"observed_at":"2028-06-15T01:00:00Z","grant":{"month":"2028-06","monthly_usd":40,"expires_on":"2029-06-15","billing_available":false,"applied":false}}`. Omit identifiers, keys and payment details. The browser file takes precedence. Account mismatches hide previous offers. Observations over 36 hours old show a warning, and the new calendar month requires a new observation.
 
 ## XMRth daily check-in and traffic
 

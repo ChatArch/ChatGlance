@@ -7,7 +7,7 @@
 在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 `ChatGlance[web]` 并从 `modules` 移除 `server`。
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.5'
+python -m pip install 'ChatGlance[web,server]==0.5.6'
 chatglance --version
 chatglance --tree
 ```
@@ -41,9 +41,60 @@ chatglance --tree
 - **项目** 支持 `chatglance refresh projects --projects-owner ChatArch,OmniCAS`。多组织工具栏可筛选组织，访客统计只计算公开仓库。探测已发布包的命令仅限第一个组织。
 - **站点** 的可选 `uptime_origin` 指向工作台能访问的 Gatus HTTPS 根地址。只读取默认组前 100 项的名称、成功状态、时间与 HTTP 状态码。未登记站点显示未知，采集失败保留原快照。显式数据库参数优先。
 
+### 仓库分类与标签
+
+在主站创建仅运行用户可读写的 `config/project-catalog.json`，按完整的 `组织/仓库名` 填写人工核对的条目。可先写临时文件再原子替换，重新打开项目页即可生效。定时刷新保留此文件。
+
+```json
+{
+  "ChatArch/Example": {
+    "category": "模板与脚手架",
+    "tags": ["包骨架", "占位"],
+    "summary": "仅保留命令入口，尚无业务实现。",
+    "public": true
+  }
+}
+```
+
+仓库必须先在当前观众的快照中可见。只有明确设置 `public: true` 的条目才允许访客查看注解，发布前需核对摘要与标签。主分类必填且最多 32 字符，标签最多 8 个、每个 24 字符，摘要最多 240 字符。全名大小写不敏感，重复或无效条目忽略。尚未审核的仓库列入「待归类」。没有匹配条目时沿用原有类型分组。
+
+每个仓库按主要用途归入一组。可复用模板标「模板」。ChatArch 的「占位」仅用于空仓、只有骨架或设计方案、功能极弱的示例。用「占位」按钮查看这组项目，或在标签菜单中选「排除占位」。仓库更名、转移、开放访问或补齐功能后，应重新审核条目。标签只影响工作台，不写入 GitHub。
+
+打开 `/projects?org=ChatArch&view=category&tag=占位` 可直达相应分组。可选的 `category` 参数按用途筛选。搜索在浏览器内完成，最近提交、PR-issue、分类与一览表共享条件。PR-issue 只统计有待办的仓库。一览表仍保留采集器判定的项目类型。
+
 ## 订阅与浏览器额度
 
 在主站 `config/resource-subscriptions.yml` 的 `sources` 中启用 `azure-student-credit` 或 `openai-api-credit`，为每个来源指定与 ChatBrowser 一致的 `id`。单独配置的 ChatBrowser 每天将结果写入 `private/<type>/<id>.browser.json`。Azure for Students 也支持有日期的手工余额 `private/azure-student-credit/<id>.json`。工作台保留供应商余额日期，显示最近变化和采集错误。浏览器读数超过 36 小时未成功更新时标记为过期。
+
+## 订阅详情
+
+在主站登录后访问 `/account-limits`。默认按开发者赠金、Codex 账号、模型限额和网络流量分区，只显示已配置且有数据或同步状态的来源。点击分类可以单独查看，复制地址可保留当前分类。
+
+- 赠金卡显示剩余金额或每月权益面额。展开卡片查看日期、明细和官方链接。原有的 `#gemini-ultra-credit` 链接会自动展开应用状态。
+- 账号按行对齐已用比例、北京时间的重置时刻和重置卡数量。有异常时可以只看异常。展开账号可查看最近一次成功记录、错误原因和用卡设置。
+- 模型限额默认显示三个模型。搜索框会匹配所有免费模型，清空后恢复原来的折叠状态。网络流量按服务分列，单独展示各个包的用量和有效期。
+
+这些筛选都在当前浏览器中执行。切换分类、搜索或展开明细不会发起采集或执行用卡。
+
+### 自动更新与采集时间
+
+订阅页可见时每分钟读取最新结果。回到本页时也会更新。顶部「服务端」时间只表示服务端快照的生成时间。「刷新范围」可查看各项更新规则。时间按北京时间显示，余额日期和到期日以供应商给出的日期为准。
+
+- 服务端按计划查询 Codex 账号及重置卡、公开重置记录、XMRth 和阿里云流量。展开账号可分别核对上次尝试、上次成功和重置卡检查时间。某个来源失败时，其他来源仍可正常更新。标为历史值的读数来自先前的成功查询。
+- Chrome 中启用并授权的 ChatBrowser 每天 09:00 采集赠金和免费模型限额。遇到超时、网络异常、浏览器错误或页面数据暂时无法核验时，扩展会在首次失败后的第 5 和第 30 分钟自动重试，最多两次。浏览器休眠时错过的重试会合并，下一次每日任务优先。登录失效时需在采集用的 Chrome 中重新登录。账号不符或缺少授权时，请核对当前账号、项目以及站点权限。
+- 刷新按钮会触发服务端采集。浏览器来源只读取 ChatBrowser 已保存的结果。页面自动更新和手动刷新都不会消耗重置卡、领取赠金或充值。独立运行的服务端定时任务仍遵循已有的自动用卡策略。
+
+## Gemini API 免费额度
+
+在主工作台的 ChatBrowser 中绑定免费项目，授权访问 Google AI Studio，并同步一次。确认 `private/gemini-api-free/free.browser.json` 已生成。在主站 `config/resource-subscriptions.yml` 的 `sources` 列表追加 `- {id: free, type: gemini-api-free, enabled: true}`。无需填写密钥、项目 ID 或账号。登录后打开订阅页即可查看。页面只读本地快照，设置 `enabled: false` 可移除卡片。
+
+[AI Studio 限额页](https://aistudio.google.com/rate-limit?timeRange=last-1-day) 展示各模型过去 1 天的峰值与上限，按项目共享。RPM 是每分钟请求数，TPM 是每分钟输入 Token 数，RPD 是每日请求数。每日限额在太平洋时间午夜重置。峰值无法用于计算今天的剩余额度。卡片仅显示有免费额度的模型，区分缺失值和不限量。超过 36 小时提示过期，项目不匹配或退出免费层时隐藏旧数据。
+
+## Gemini Ultra 开发者赠金
+
+在主站 `config/resource-subscriptions.yml` 的 `sources` 列表追加 `- {id: ultra, type: gemini-ultra-credit, enabled: true}`。本卡独立于免费 API 限额，展示 [Google 开发者福利页](https://me.developers.google.com/benefits) 的月度金额、到期日、是否有可选结算账号和应用状态。可用余额需另查账单。Google 会优先消耗适用的赠金，之后可能扣除预存款或产生账单。详情见[计费规则](https://aistudio.google.com/docs/billing#buy-credits)。
+
+在 ChatBrowser 绑定开发者账号摘要，按需授权福利页的独立站点。浏览器只读，无权通过工作台领取或充值。浏览器观测文件为 `private/gemini-ultra-credit/ultra.browser.json`。首次同步前也可以在同目录下新建仅本人可读写的 `ultra.json`，按实际核验结果填写，例如 `{"observed_at":"2028-06-15T01:00:00Z","grant":{"month":"2028-06","monthly_usd":40,"expires_on":"2029-06-15","billing_available":false,"applied":false}}`。禁止填入账号、密钥和付款资料。浏览器文件优先，账号不符时隐藏旧数据。超过 36 小时提示过期，跨月后等待新一期核验。
 
 ## XMRth 每日签到与流量
 

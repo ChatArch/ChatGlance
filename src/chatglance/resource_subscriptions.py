@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 import yaml
 
-from . import xmrth
+from . import gemini, xmrth
 from .timestamps import parse_observation_time
 
 SOURCE_TYPE = "aliyun-shared-traffic"
@@ -82,6 +82,12 @@ def load_resource_config(path: Path) -> list[dict[str, Any]]:
             if (set(item) != {"id", "type", "enabled", "profile"}
                     or not isinstance(item["profile"], str) or not _PROFILE.fullmatch(item["profile"])):
                 raise ValueError("invalid shared traffic source")
+        elif item.get("type") == gemini.ULTRA_TYPE:
+            if item["id"] != "ultra" or set(item) != {"id", "type", "enabled"}:
+                raise ValueError("invalid Ultra developer grant source")
+        elif item.get("type") == gemini.TYPE:
+            if item["id"] != "free" or set(item) != {"id", "type", "enabled"}:
+                raise ValueError("invalid Gemini free-tier source")
         elif item.get("type") == xmrth.TYPE:
             if set(item) != {"id", "type", "enabled", "ssh_host"} or not xmrth.valid_host(item["ssh_host"]):
                 raise ValueError("invalid ChatClash subscription source")
@@ -128,13 +134,104 @@ _BROWSER_ERRORS = {"auth_required", "account_mismatch", "invalid_data", "network
 _BEIJING = timezone(timedelta(hours=8))
 
 
-def _credit_json(path: Path, limit: int) -> dict:
+def _private_json(path: Path, limit: int) -> dict:
     if (path.is_symlink() or not path.is_file() or path.stat().st_size > limit):
         raise ValueError("invalid credit snapshot file")
     raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_pairs)
     if not isinstance(raw, dict):
         raise ValueError("invalid credit snapshot")
     return raw
+
+
+def gemini_snapshot(private_root: Path | None, *, now: datetime) -> dict:
+    """Read only the local collector's latest validated, project-bound observation."""
+    result = {"id": "free", "type": gemini.TYPE, "status": "pending",
+              "checked_at": None, "last_successful_at": None, "quota": None}
+    if private_root is None:
+        return result
+    folder = private_root / gemini.TYPE
+    path = folder / "free.browser.json"
+    try:
+        if private_root.is_symlink() or folder.is_symlink() or path.is_symlink():
+            raise ValueError("unsafe browser snapshot path")
+        if not path.exists():
+            return result
+        raw = _private_json(path, 64 * 1024)
+        if (raw.keys() != {"schema", "status", "attempted_at", "last_success_at", "quota"}
+                or type(raw["schema"]) is not int or raw["schema"] != 1
+                or raw["status"] not in _BROWSER_ERRORS | {"ok", "not_free", "permission_required"}):
+            raise ValueError("invalid free-tier state")
+        attempt = _timestamp(raw["attempted_at"], now)
+        status = raw["status"]
+        if raw["quota"] is None:
+            if status == "ok" or raw["last_success_at"] is not None:
+                raise ValueError("missing quota")
+        else:
+            success = _timestamp(raw["last_success_at"], now)
+            if success > attempt or (status == "ok" and success != attempt):
+                raise ValueError("inconsistent observation")
+            quota = gemini.validate_quota(raw["quota"])
+            if status not in {"account_mismatch", "not_free"}:
+                result.update(quota=quota, last_successful_at=raw["last_success_at"])
+            if status == "ok" and now - success > timedelta(hours=36):
+                status = "overdue"
+        result.update(status=status, checked_at=raw["attempted_at"])
+    except (OSError, ValueError, TypeError, OverflowError, RecursionError):
+        result["status"] = "invalid_data"
+    return result
+
+
+def ultra_snapshot(private_root: Path | None, *, now: datetime) -> dict:
+    """Read a minimal dated grant. A browser observation supersedes the manual seed."""
+    result = {"id": "ultra", "type": gemini.ULTRA_TYPE, "status": "pending", "grant": None,
+              "checked_at": None, "last_successful_at": None, "browser": False}
+    if private_root is None:
+        return result
+    folder = private_root / gemini.ULTRA_TYPE
+    browser = folder / "ultra.browser.json"
+    try:
+        if private_root.is_symlink() or folder.is_symlink() or browser.is_symlink():
+            raise ValueError("unsafe grant directory")
+        automated = browser.exists()
+        path = browser if automated else folder / "ultra.json"
+        if path.is_symlink():
+            raise ValueError("unsafe grant path")
+        if not path.exists():
+            return result
+        if path.stat().st_mode & 0o077:
+            raise ValueError("grant must be private")
+        raw = _private_json(path, 4096)
+        if not automated:
+            if raw.keys() != {"observed_at", "grant"}:
+                raise ValueError("unexpected manual fields")
+            raw = dict(schema=1, status="ok", grant=raw["grant"],
+                       attempted_at=raw["observed_at"], last_success_at=raw["observed_at"])
+        if (raw.keys() != {"schema", "status", "attempted_at", "last_success_at", "grant"}
+                or type(raw["schema"]) is not int or raw["schema"] != 1
+                or raw["status"] not in _BROWSER_ERRORS | {"ok"}):
+            raise ValueError("invalid grant state")
+        attempt = _timestamp(raw["attempted_at"], now)
+        status = raw["status"]
+        result.update(checked_at=raw["attempted_at"], browser=automated)
+        if raw["grant"] is None:
+            if status == "ok" or raw["last_success_at"] is not None:
+                raise ValueError("missing grant")
+        elif status not in {"account_mismatch", "invalid_data"}:
+            success = _timestamp(raw["last_success_at"], now)
+            if success > attempt or (status == "ok" and success != attempt):
+                raise ValueError("inconsistent grant timestamps")
+            grant = gemini.validate_grant(raw["grant"], observed_on=success.astimezone(_BEIJING).date())
+            today = now.astimezone(_BEIJING).date().isoformat()
+            if grant["month"] != today[:7] or grant["expires_on"] < today:
+                status = "outdated"
+            else:
+                result.update(grant=grant, last_successful_at=raw["last_success_at"])
+                if status == "ok" and now - success > timedelta(hours=36):
+                    status = "overdue"
+        result["status"] = status
+    except (ValueError, OSError, TypeError, OverflowError, RecursionError):
+        result["status"] = "invalid_data"
+    return result
 
 
 def _validate_balance(row: dict, today: date) -> dict:
@@ -218,7 +315,7 @@ def credit_snapshot(source: dict, private_dir: Path | None, now: str, prior: dic
     if cached or state.is_symlink() or state.exists():
         result["browser"] = True
         try:
-            result.update(_browser_credit(_credit_json(state, 64 * 1024), checked))
+            result.update(_browser_credit(_private_json(state, 64 * 1024), checked))
             if "remaining_usd" in result:
                 return result
         except (OSError, ValueError, RecursionError, OverflowError):
@@ -238,7 +335,7 @@ def credit_snapshot(source: dict, private_dir: Path | None, now: str, prior: dic
         # A configured plan allowance isn't proof that a grant was issued.
         return result
     try:
-        manual = _credit_json(folder / (source["id"] + ".json"), 2048)
+        manual = _private_json(folder / (source["id"] + ".json"), 2048)
         _validate_balance(manual, today)
         if not result.get("browser"):
             result["status"] = "ok"
@@ -478,6 +575,12 @@ def collect_resources(sources: list[dict], previous: list[dict], fetch_source: C
     output = []
     for source in sources:
         if not source["enabled"]:
+            continue
+        if source["type"] == gemini.ULTRA_TYPE:
+            output.append(ultra_snapshot(private_dir, now=parse_observation_time(now)))
+            continue
+        if source["type"] == gemini.TYPE:
+            output.append(gemini_snapshot(private_dir, now=parse_observation_time(now)))
             continue
         if source["type"] == xmrth.TYPE:
             output.append(xmrth.collect(source, old.get(source["id"], {}), now))
