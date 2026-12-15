@@ -45,6 +45,8 @@ def test_refresh_and_notes_update_owning_page_in_browser(tmp_path, monkeypatch):
     monkeypatch.setattr(refresh, "_collect_page", collect_after_running_state)
     app = page_control.PageControlApp(root, "https://example.invalid")
 
+    verified_submissions = []
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -60,6 +62,10 @@ def test_refresh_and_notes_update_owning_page_in_browser(tmp_path, monkeypatch):
 
         def do_GET(self):
             target = urlsplit(self.path)
+            if target.path == "/account-limits":
+                self.respond(200, '<!doctype html><main id="subscription-dashboard" data-live-updates>'
+                             '<iframe src="/pages/?page=account-limits&view=icon"></iframe></main>')
+                return
             if target.path in ("/projects", "/servers"):
                 data = json.loads((root / "data/chatarch-projects.json").read_text())
                 if target.path == "/projects":
@@ -94,7 +100,11 @@ def test_refresh_and_notes_update_owning_page_in_browser(tmp_path, monkeypatch):
                 return
             size = int(self.headers.get("Content-Length", "0"))
             values = {key: value[0] for key, value in parse_qs(self.rfile.read(size).decode(), keep_blank_values=True).items()}
-            if self.path == "/pages/refresh":
+            if self.path == "/pages/refresh" and values.get("page") == "account-limits":
+                app.verify(values, "session=synthetic", self.headers.get("Origin"))
+                verified_submissions.append(values["csrf"])
+                result = {"state": "busy"}
+            elif self.path == "/pages/refresh":
                 result = app.start(values, "session=synthetic", self.headers.get("Origin"))
             else:
                 app.verify(values, "session=synthetic", self.headers.get("Origin"))
@@ -131,6 +141,15 @@ def test_refresh_and_notes_update_owning_page_in_browser(tmp_path, monkeypatch):
         WebDriverWait(driver, 6).until(lambda current: current.find_element(By.ID, "snapshot").text == "fresh-observation")
         driver.switch_to.frame(driver.find_element(By.CSS_SELECTOR, "iframe"))
         assert "刷新完成" in driver.find_element(By.ID, "refresh-button").get_attribute("title")
+        driver.switch_to.default_content()
+        driver.get(base + "/account-limits")
+        driver.switch_to.frame(driver.find_element(By.CSS_SELECTOR, "iframe"))
+        button = driver.find_element(By.ID, "refresh-button")
+        for count in (1, 2):
+            app.tokens.clear()  # Model an expired form in a tab left open overnight.
+            button.click()
+            WebDriverWait(driver, 3).until(lambda _: len(verified_submissions) == count and button.is_enabled())
+        assert len(set(verified_submissions)) == 2
         driver.switch_to.default_content()
         driver.get(base + "/servers")
         driver.find_element(By.CSS_SELECTOR, '[popovertarget="fixture-note"]').click()

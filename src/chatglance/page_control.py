@@ -501,7 +501,20 @@ CONTROL_JS = r"""(() => {
     return date.toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}) + ' UTC+08:00';
   };
   const labels = {idle:'尚未刷新',running:'刷新中…',success:'刷新完成',partial:'部分成功，部分数据仍为历史数据',busy:'已有刷新任务，本次未执行',error:'刷新失败，旧数据仍可用',interrupted:'刷新中断，请核对后重试'};
-  const show = (message, status={}) => {
+  const subscriptions = refreshForm?.elements.page.value === 'account-limits'
+    && owner?.document.getElementById?.('subscription-dashboard');
+  const buttonLabel = subscriptions ? refreshButton.getAttribute('aria-label').split('：')[0] : '';
+  const clearFeedback = () => {
+    if (!subscriptions) return;
+    badge.textContent = '';
+    badge.title = '';
+    badge.removeAttribute('aria-label');
+    if (refreshStatus) refreshStatus.textContent = '';
+    refreshButton.title = buttonLabel;
+    refreshButton.setAttribute('aria-label', buttonLabel);
+  };
+  let feedbackTimer;
+  const show = (message, status={}, initial=false) => {
     if (refreshStatus) refreshStatus.textContent = message;
     if (refreshButton) {
       const prefix = refreshButton.getAttribute('aria-label').split('：')[0];
@@ -520,12 +533,25 @@ CONTROL_JS = r"""(() => {
       badge.setAttribute('aria-label', message + '。' + badge.title);
       badge.dataset.state = status.state || 'pending';
       badge.dataset.runId = status.run_id || '';
+      // The persistent clock comes from the latest server snapshot. A saved
+      // control receipt has its own lifetime and may describe an older job.
+      if (subscriptions) {
+        clearTimeout(feedbackTimer);
+        if (status.state !== 'running') {
+          if (initial) clearFeedback();
+          else feedbackTimer = setTimeout(clearFeedback, 8000);
+        }
+      }
     }
   };
   const closeNote = () => {
     try { window.frameElement.closest('[popover]').hidePopover(); } catch (_) {}
   };
   const reloadOwner = page => {
+    if (subscriptions && subscriptions.hasAttribute('data-live-updates')) {
+      subscriptions.dispatchEvent(new owner.Event('subscription-refresh'));
+      return;
+    }
     try {
       if (owner && new URL(owner.location.href).pathname.replace(/\/$/,'') === '/' + page) { owner.location.reload(); return; }
     } catch (_) {}
@@ -539,6 +565,18 @@ CONTROL_JS = r"""(() => {
       const result = await response.json().catch(()=>({error:'操作未完成，请刷新核对'}));
       return {response,result};
     } finally { clearTimeout(timeout); }
+  };
+  // The iframe survives snapshot updates, but form tokens expire and are
+  // single use. Only an explicit click obtains a fresh same-session form.
+  const freshToken = async () => {
+    const response = await fetch('./?page=account-limits&view=icon', {
+      credentials:'same-origin', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw Error('无法获取刷新凭据，请检查登录状态');
+    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const field = page.querySelector('form#refresh input[type="hidden"][name="csrf"]');
+    if (!field?.value) throw Error('刷新凭据不可用，请检查登录状态');
+    return field.value;
   };
   const receiptKey = refreshForm ? 'chatglance-manual-refresh:' + refreshForm.elements.page.value : '';
   const readReceipt = () => { try { return JSON.parse(sessionStorage.getItem(receiptKey) || 'null'); } catch (_) { return null; } };
@@ -558,6 +596,15 @@ CONTROL_JS = r"""(() => {
         if (response.status === 401 || response.status === 403) {
           polling = false;
           show('刷新中，登录已失效；重新登录后核对结果',{state:'running',run_id:expectedRun});
+          return;
+        }
+        if (subscriptions && response.status === 404 && expectedRun) {
+          // A saved job may be older than the retained history. No automatic POST.
+          try { sessionStorage.removeItem(receiptKey); } catch (_) {}
+          polling = false;
+          refreshButton.disabled = false;
+          show('历史任务记录已过期',{state:'interrupted'});
+          reloadOwner(page);
           return;
         }
         if (!response.ok) throw Error('刷新状态暂不可用');
@@ -585,12 +632,13 @@ CONTROL_JS = r"""(() => {
     const initial = {state:refreshForm.dataset.state,run_id:refreshForm.dataset.runId,last_success_at:refreshForm.dataset.lastSuccessAt,last_observed_at:refreshForm.dataset.lastObservedAt};
     const receipt=readReceipt();
     const resumed=receipt && receipt.status && typeof receipt.status.run_id==='string' && receipt.status.run_id;
-    const shown=resumed ? receipt.status : initial;
-    show(labels[shown.state] || '状态不可用',shown);
-    if (resumed && shown.state === 'running') {
+    const restore = resumed && (!subscriptions || receipt.status.state === 'running');
+    const shown=restore ? receipt.status : initial;
+    show(labels[shown.state] || '状态不可用',shown,true);
+    if (restore && shown.state === 'running') {
       refreshButton.disabled = true;
       pollRefresh(refreshForm.elements.page.value,shown.run_id,!receipt.reloaded);
-    } else if (!resumed && initial.state === 'running') { refreshButton.disabled = true;pollRefresh(refreshForm.elements.page.value,initial.run_id); }
+    } else if (!restore && initial.state === 'running') { refreshButton.disabled = true;pollRefresh(refreshForm.elements.page.value,initial.run_id); }
   }
   const noteForm = document.getElementById('note');
   const noteStatus = document.getElementById('note-status');
@@ -609,6 +657,7 @@ CONTROL_JS = r"""(() => {
       const form=document.getElementById(formId);const values=new URLSearchParams(new FormData(form));values.set('action',action);
       if(action==='refresh')show('刷新中…',{state:'running'});
       try {
+        if (subscriptions && action === 'refresh') values.set('csrf', await freshToken());
         const {response,result}=await requestJSON(form.action,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:values});
         if(!response.ok)throw Error(result.error || '操作失败，请重新加载');
         if(action==='refresh' && result.state==='running' && result.run_id) {remember(result);show('刷新中…',result);pollRefresh(values.get('page'),result.run_id);}

@@ -23,7 +23,7 @@ ChatGlance 为个人工作台和 Glance 仪表盘采集项目、服务器、站�
 在主站的 Python 3.10 或更新环境中安装。只需工作台时选 `ChatGlance[web]`。下面的命令同时安装只读 Server 所需的 ChatServe 0.2.2 或兼容的 0.2.x 版本。
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.6'
+python -m pip install 'ChatGlance[web,server]==0.5.7'
 chatglance --version
 chatglance --tree
 ```

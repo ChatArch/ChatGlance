@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.5.7 - 2026-12-16
+
+- Show the current subscription timestamp after transient job feedback. A saved receipt no longer hides automatic updates.
+- Refresh subscription data in place after job completion. Keep searches, filters and expanded rows intact, including when the page was opened during a scheduled run.
+
 ## 0.5.6 - 2026-12-16
 
 - Check authenticated subscription snapshots every minute while the page is visible and when returning to it. Preserve filters, searches, disclosures and active controls. Revalidate private data before returning a conditional response.
