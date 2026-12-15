@@ -806,7 +806,7 @@
 <p>The optional Python workbench serves the main site from snapshots. Guests can see public projects and bookmarks only. Main sites with the workbench disabled and named instances keep the <a href="../deployment/">Go deployment</a>.</p>
 <h2 id="install-and-enable">Install and enable</h2>
 <p>Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install <code>ChatGlance[web]</code> and remove <code>server</code> from <code>modules</code>.</p>
-<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.6'</span>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.7'</span>
 chatglance<span class="w"> </span>--version
 chatglance<span class="w"> </span>--tree
 </code></pre></div>
@@ -860,7 +860,7 @@ chatglance<span class="w"> </span>--tree
 </ul>
 <p>Switching categories, searching and opening details work locally. They do not trigger collection or consume reset cards.</p>
 <h3 id="automatic-updates-and-observation-times">Automatic updates and observation times</h3>
-<p>The page reads the latest results every minute while visible and when you return to it. The server timestamp at the top shows when the server generated its snapshot. Open the refresh explanation beside it to see how each source updates. Times use Beijing time. Balance and expiry dates come from the provider.</p>
+<p>The page reads the latest results every minute while visible and when you return to it. The server timestamp at the top shows when the server generated its snapshot. Completed refresh notices briefly replace the time, then the current timestamp returns. The page keeps your filters and expanded rows when a job finishes. Open the refresh explanation beside it to see how each source updates. Times use Beijing time. Balance and expiry dates come from the provider.</p>
 <ul>
 <li>The server checks Codex accounts, reset cards, public reset records, XMRth and Alibaba Cloud traffic on its schedule. Expand an account to compare the latest attempt, last successful reading and reset card check. Each source can update independently. Historical values come from earlier successful checks.</li>
 <li>With Chrome running and site permissions granted, ChatBrowser checks grants and free model limits daily at 09:00 Beijing time. For timeouts, network errors, browser errors or temporarily unverifiable data, it retries up to twice, 5 and 30 minutes after the first failure. Missed retries coalesce when Chrome wakes up. The next daily check takes precedence. If a session expires, sign in again in the Chrome profile running ChatBrowser. For mismatches or missing permissions, verify the account, project and site access.</li>
