@@ -20,6 +20,53 @@ def account(**overrides):
     }
 
 
+def web_account(**overrides):
+    return {**account(), "id": "google-ai-work", "label": "Work", "usage_source": "gemini-web",
+            "plan": "Google AI Pro", "storage_tb": 2, "monthly_usd": "19.99", **overrides}
+
+
+def test_two_google_accounts_have_independent_disclosures_and_sources_before_codex():
+    output = render_dashboard({"resources": [account(label="Home"), web_account()],
+                               "codex": [{"profile": "example"}]})
+    assert "3 个账号" in output and "按计划读取 Antigravity" in output and "不会自动更新" in output
+    first, second, rest = output.split("</article>", 2)
+    assert "example" in rest and "example" not in second
+    assert 'id="google-ai"' in first and 'data-account-key="google-ai"' in first
+    assert 'id="google-ai-work"' in second and 'data-account-key="google-ai-work"' in second
+    assert "<strong>Home</strong>" in first and "<strong>Work</strong>" in second
+    for row in (first, second):
+        assert row.count("<details>") == 1 and row.count("</details>") == 1
+        assert 'data-account-state="ok"' in row and "reset-card-panel" not in row
+    assert "Google AI Ultra" in first and "Claude 和 GPT" in first and "92.0%" in first
+    assert "Google AI Pro" in second and "Gemini 网页 · 单次核验" in second
+    assert "网页核验 12-01 11:00" in second and "https://gemini.google.com/usage" in second
+    assert second.count("data-window-seconds") == 2 and "12-07 06:00" in second
+    assert all(value not in second for value in ("Antigravity", "Claude 和 GPT", "92.0%", "Ultra", "Home"))
+
+
+def test_web_only_empty_snapshot_and_overdue_times():
+    empty = render_dashboard({"resources": [web_account(status="pending", windows={},
+                                                       checked_at=None, last_successful_at=None)]})
+    assert "Antigravity" not in empty and "暂无网页核验记录" in empty and "等待网页核验" in empty
+    assert 'data-account-state="attention"' in empty and empty.count("is-unknown") == 2
+    expired = render_dashboard({"resources": [web_account(status="overdue", stale=True)]})
+    assert "额度读数过期" in expired and "历史值" in expired and "<time " not in expired
+    assert 'data-account-state="attention"' in expired and "5.4%" in expired
+    assert "网页核验 2026-12-01 11:00" in expired and "上次尝试" not in expired
+
+
+def test_web_auto_update_must_be_explicit():
+    output = render_dashboard({"resources": [web_account(auto_update=True)]})
+    assert "Gemini 网页 · 自动采集" in output and "单次核验" not in output
+    assert "Antigravity" not in output and "已启用自动采集" in output
+
+
+def test_duplicate_or_malformed_key_cannot_create_duplicate_fragments_or_expose_labels():
+    output = render_dashboard({"resources": [account(), account(id="bad#", label="demo@example.org")]})
+    assert "1 个账号" in output and output.count('id="google-ai"') == 1
+    assert "bad#" not in output and "example.org" not in output
+
+
 def test_google_first_in_shared_list_without_codex_reset_permissions():
     output = render_dashboard({
         "resources": [account()], "reset_control_path": "/_controls/", "codex": [{"profile": "example"}],

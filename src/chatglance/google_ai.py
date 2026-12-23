@@ -1,4 +1,4 @@
-"""Opt-in personal Google One plan and read-only local Antigravity usage."""
+"""Account-specific Google One plans, Antigravity quotas and Gemini web readings."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
@@ -15,6 +15,26 @@ TYPE = "google-ai"
 _PLANS = ("Google AI Plus", "Google AI Pro", "Google AI Ultra", "Google AI Ultra 5×", "Google AI Ultra 20×")
 _WINDOWS = ("gemini-5h", "gemini-weekly", "3p-5h", "3p-weekly")
 _ERRORS = ("account_mismatch", "auth_error", "network_error", "invalid_data")
+
+
+def row_id(row: dict) -> str:
+    """Use one stable fragment per configured account, retaining the original URL."""
+    value = row.get("id")
+    return value if isinstance(value, str) and re.fullmatch(r"google-ai-[a-z][a-z0-9-]{0,31}", value) else TYPE
+
+
+def label(row: dict) -> str:
+    value = row.get("label")
+    return value if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿 _-]{0,23}", value) else ""
+
+
+def valid_source(source: dict) -> bool:
+    if source["id"] != row_id(source) or ("label" in source and not label(source)):
+        return False
+    fields = {"id", "type", "enabled", "label"}
+    if source["id"] == TYPE:
+        return set(source) <= fields
+    return (set(source) == fields | {"usage_source"} and source["usage_source"] == "gemini-web")
 
 
 def _day(value):
@@ -167,3 +187,40 @@ def observation(plan: dict, prior: dict, now: datetime, *, collect: bool = False
     except (KeyError, TypeError, ValueError, RecursionError, OverflowError):
         result["status"] = "invalid_data"
     return result
+
+
+def web_observation(source: dict, plan: dict, now: datetime) -> dict:
+    """Read a dated Gemini web observation without running or reusing the local CLI."""
+    key = row_id(source)
+    row = {"id": key, "type": TYPE, "usage_source": "gemini-web", "label": label(source),
+           "status": "invalid_data", "windows": {}, "stale": False, "checked_at": None,
+           "last_successful_at": None}
+    fields = plan_fields(plan)
+    if (key == TYPE or plan.get("id") != key or not fields or not row["label"]
+            or _day(fields["plan_checked_on"]) > now.astimezone(timezone(timedelta(hours=8))).date()):
+        return row
+    row.update(fields)
+    reading = plan.get("gemini_usage")
+    if reading is None:
+        return dict(row, status="pending")
+    try:
+        checked = _time(reading["observed_at"])
+        if checked > now + timedelta(minutes=5):
+            return row
+        windows = {}
+        for period, duration in (("5h", timedelta(hours=5)), ("weekly", timedelta(days=7))):
+            item = reading[period]
+            window = _window(item["used_percent"], item.get("reset_at"))
+            if window["reset_at"]:
+                reset = _time(window["reset_at"])
+                if not checked < reset <= checked + duration + timedelta(minutes=2):
+                    return row
+                if reset <= now:
+                    continue
+            if now - checked < duration:
+                windows["gemini-" + period] = window
+        stale = len(windows) < 2 or now - checked > timedelta(minutes=90)
+        return dict(row, windows=windows, status="overdue" if stale else "ok", stale=stale,
+                    checked_at=checked.isoformat(), last_successful_at=checked.isoformat())
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
+        return row

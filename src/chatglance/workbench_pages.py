@@ -62,7 +62,7 @@ def subscription_snapshot(root: Path) -> dict:
             if row:
                 data["resources"].append(row)
         elif source["type"] == google_ai.TYPE:
-            data["resources"].append(google_snapshot(root / "private", previous, now))
+            data["resources"].append(google_snapshot(source, root / "private", previous, now))
         elif source["type"] == gemini.ULTRA_TYPE:
             data["resources"].append(ultra_snapshot(root / "private", now=now))
         elif source["type"] == gemini.TYPE:

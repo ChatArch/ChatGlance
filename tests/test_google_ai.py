@@ -151,3 +151,71 @@ def test_enabled_snapshot_uses_only_cli_and_requires_main_workbench(tmp_path, mo
     (tmp_path / "data/account-limits.json").write_text(json.dumps({"resources": [row]}))
     monkeypatch.setattr("chatglance.instances.load_instance", lambda *a, **kw: object())
     assert subscription_snapshot(tmp_path)["resources"] == []
+
+
+WEB = dict(SOURCE, id="google-ai-team", label="Team", usage_source="gemini-web")
+
+
+def web_plan():
+    return {
+        "id": WEB["id"], "plan": "Google AI Pro", "plan_checked_on": PLAN["plan_checked_on"],
+        "gemini_usage": {"observed_at": NOW.isoformat(),
+                         "5h": {"used_percent": 0, "reset_at": (NOW + timedelta(hours=2)).isoformat()},
+                         "weekly": {"used_percent": 8, "reset_at": (NOW + timedelta(days=4)).isoformat()}},
+    }
+
+
+def test_another_google_account_is_independent(tmp_path, monkeypatch):
+    folder = tmp_path / "private/google-ai"
+    folder.mkdir(parents=True)
+    (folder / "plan.json").write_text(json.dumps(PLAN))
+    (folder / (WEB["id"] + ".json")).write_text(json.dumps(web_plan()))
+    config = tmp_path / "config/resource-subscriptions.yml"
+    config.parent.mkdir()
+    config.write_text(json.dumps({"sources": [dict(SOURCE, label="Main"), WEB]}))
+    sources = load_resource_config(config)
+    calls = iter([LOGIN, json.dumps(usage()), LOGIN])
+    monkeypatch.setattr(google_ai, "_agy", lambda *_: next(calls))
+    rows = collect_resources(sources, [], None, now=NOW.isoformat(), private_dir=folder.parent)
+    assert [r["label"] for r in rows] == ["Main", "Team"]
+    assert rows[0]["windows"]["gemini-5h"]["used_percent"] == 20
+    assert rows[1]["windows"]["gemini-5h"]["used_percent"] == 0
+    assert set(rows[1]["windows"]) == {"gemini-5h", "gemini-weekly"}
+    assert rows[1]["usage_source"] == "gemini-web"
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data/account-limits.json").write_text(json.dumps({"codex": [], "resources": rows[::-1]}))
+    assert subscription_snapshot(tmp_path)["resources"] == rows
+    info = summary(tmp_path, ["account-limits"], True)["account-limits"]
+    assert info["total"] == info["ok"] == 2
+    assert info["resources"] == ["Main · Google AI Pro", "Team · Google AI Pro"]
+    config.write_text(json.dumps({"sources": [sources[0], dict(WEB, enabled=False)]}))
+    assert subscription_snapshot(tmp_path)["resources"] == [rows[0]]
+    config.write_text(json.dumps({"sources": [WEB]}))
+    assert subscription_snapshot(tmp_path)["resources"] == [rows[1]]
+    (folder / (WEB["id"] + ".json")).unlink()
+    [missing] = subscription_snapshot(tmp_path)["resources"]
+    assert missing["status"] == "invalid_data" and missing["windows"] == {} and "plan" not in missing
+
+
+def test_web_readings_cannot_be_renewed_by_reloading_page():
+    record = web_plan()
+    late = google_ai.web_observation(WEB, record, NOW + timedelta(hours=3))
+    assert late["status"] == "overdue" and late["stale"]
+    assert late["checked_at"] == NOW.isoformat() and list(late["windows"]) == ["gemini-weekly"]
+    expired = google_ai.web_observation(WEB, record, NOW + timedelta(days=5))
+    assert expired["windows"] == {} and expired["plan"] == "Google AI Pro"
+    assert not google_ai.web_observation(WEB, dict(record, id="google-ai-other"), NOW)["windows"]
+    record["gemini_usage"]["5h"]["used_percent"] = False
+    assert google_ai.web_observation(WEB, record, NOW)["status"] == "invalid_data"
+
+
+@pytest.mark.parametrize("bad", [
+    {"id": "google-ai-other", "usage_source": "antigravity"},
+    {"label": "demo@example.org"}, {"id": "google-ai-../x"}, {"id": "google-ai"},
+    {"label": ""}, {"label": "<script>"}, {"file": "/any"},
+])
+def test_bad_source_never_selects_another_account(tmp_path, bad):
+    config = tmp_path / "sources.yml"
+    config.write_text(json.dumps({"sources": [{**WEB, **bad}]}))
+    with pytest.raises(ValueError):
+        load_resource_config(config)

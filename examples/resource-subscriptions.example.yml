@@ -40,3 +40,10 @@ sources:
   - id: google-ai
     type: google-ai
     enabled: false
+
+  # Another profile, with its own dated Gemini web reading, no local CLI.
+  - id: google-ai-team
+    type: google-ai
+    enabled: false
+    label: Team
+    usage_source: gemini-web

@@ -92,6 +92,8 @@ chatglance --tree
 2. 在运行目录创建仅本人可读的 `private/google-ai/plan.json`，填写 `plan`（如 `Google AI Pro`）、`plan_checked_on`（YYYY-MM-DD）和 `account_sha256`（登录邮箱经 casefold 后按 UTF-8 计算 SHA-256 的小写十六进制值）。可另填 `member_since`、`storage_tb`（整数）、`managed_by` 和 `monthly_usd`（两位小数的字符串）。仅保留已核实的字段。
 3. 在 `config/resource-subscriptions.yml` 的 `sources` 中添加 `{id: google-ai, type: google-ai, enabled: true}`。刷新订阅页数据。账号不符时停止显示旧额度。网页只读快照，无需登录 Google、提交提示或配置 API 密钥。停用来源立即隐藏该行。
 
+如有多个账号，可为原账号设置短名称 `label`。其他账号逐一增加来源，例如 `{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: gemini-web}`。每行独立使用 `private/google-ai/<id>.json`。文件中需有匹配的 `id`、套餐及核验日期。可选的 `gemini_usage` 记录 [Gemini 网页用量](https://gemini.google.com/usage) 的 `observed_at` 时间和 `5h`、`weekly` 两项，每项包含已用百分数 `used_percent` 与可选重置时间 `reset_at`。时间须包含时区。网页读数不会调用本机 Antigravity。重新载入保留原核验时间，窗口重置后隐藏旧数值。
+
 ## Gemini API 免费额度
 
 在主工作台的 ChatBrowser 中绑定免费项目，授权访问 Google AI Studio，并同步一次。确认 `private/gemini-api-free/free.browser.json` 已生成。在主站 `config/resource-subscriptions.yml` 的 `sources` 列表追加 `- {id: free, type: gemini-api-free, enabled: true}`。无需填写密钥、项目 ID 或账号。登录后打开订阅页即可查看。页面只读本地快照，设置 `enabled: false` 可移除卡片。

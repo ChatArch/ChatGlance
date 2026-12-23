@@ -102,6 +102,21 @@ def _traffic(resource: dict) -> str:
 </article>"""
 
 
+def _google_help(accounts: list[dict]) -> str:
+    if not accounts:
+        return ""
+    web = [row for row in accounts if row.get("usage_source") == "gemini-web"]
+    notes = []
+    if len(web) < len(accounts):
+        notes.append("服务端按计划读取 Antigravity 额度。")
+    if any(row.get("auto_update") is not True for row in web):
+        notes.append("标注单次核验的 Gemini 网页额度不会自动更新。")
+    if any(row.get("auto_update") is True for row in web):
+        notes.append("已启用自动采集的 Gemini 网页额度按计划更新。")
+    notes.append("Google One 套餐信息以展开后显示的核验日期为准。")
+    return f'<p><strong>Google AI</strong> {"".join(notes)}</p>'
+
+
 def render_dashboard(data: dict) -> str:
     normalized = normalize_account_limits_data(data)
     resources = {r["type"]: r for r in normalized["resources"] if isinstance(r.get("type"), str)}
@@ -126,14 +141,15 @@ def render_dashboard(data: dict) -> str:
         section("credits", "开发者赠金", '<div class="sub-grants">' + "".join(credits) + "</div>",
                 '<span class="sub-note">美元 · USD</span>')
 
-    google = resources.get(google_ai.TYPE)
-    count = len(normalized["codex"]) + int(google is not None)
+    google = list({google_ai.row_id(row): row for row in normalized["resources"]
+                   if row.get("type") == google_ai.TYPE}.values())
+    count = len(normalized["codex"]) + len(google)
     if count:
         tools = (f'<div class="sub-account-tools"><span class="sub-note">{count} 个账号</span>'
                  '<button type="button" data-sub-attention hidden aria-pressed="false">只看异常</button></div>')
         calendar = _reset_status(normalized["codex_reset"]) if normalized["codex"] else ""
         accounts = render_accounts(normalized, allow_controls=True, google=google)
-        section("accounts", "订阅账号" if google is not None else "Codex 账号", accounts + calendar, tools)
+        section("accounts", "订阅账号" if google else "Codex 账号", accounts + calendar, tools)
     if gemini.TYPE in resources:
         models = render_gemini(resources[gemini.TYPE], now=now, compact=True)
         tools = (f'<label class="sub-search">{_icon("search")}<input type="search" data-sub-model '
@@ -166,7 +182,7 @@ def render_dashboard(data: dict) -> str:
     </header>
     <p><strong>页面自动更新</strong> 本页可见时每分钟读取最新结果，回到本页时也会更新。各项采集时间见对应卡片或账号。</p>
     <p><strong>服务端</strong> 按计划采集 Codex 额度、重置卡、公开重置记录和网络流量。快照生成于 {full_time}（北京时间）。</p>
-    {"<p><strong>Google AI</strong> 服务端按计划读取 Antigravity 额度。Google One 套餐信息以展开后显示的核验日期为准。</p>" if google is not None else ""}
+    {_google_help(google)}
     <p><strong>ChatBrowser</strong> 每天北京时间 09:00 采集已配置的赠金和免费模型限额。
       遇到临时错误，首次失败后第 5 和第 30 分钟各自动重试一次。</p>
     <p>刷新按钮只触发服务端采集，浏览器来源只重读已保存的结果。页面自动更新和手动刷新均不消耗重置卡、领取赠金或充值。</p>

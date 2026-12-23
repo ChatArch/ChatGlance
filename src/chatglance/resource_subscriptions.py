@@ -83,7 +83,7 @@ def load_resource_config(path: Path) -> list[dict[str, Any]]:
                     or not isinstance(item["profile"], str) or not _PROFILE.fullmatch(item["profile"])):
                 raise ValueError("invalid shared traffic source")
         elif item.get("type") == google_ai.TYPE:
-            if item["id"] != google_ai.TYPE or set(item) != {"id", "type", "enabled"}:
+            if not google_ai.valid_source(item):
                 raise ValueError("invalid personal Google AI source")
         elif item.get("type") == gemini.ULTRA_TYPE:
             if item["id"] != "ultra" or set(item) != {"id", "type", "enabled"}:
@@ -102,7 +102,7 @@ def load_resource_config(path: Path) -> list[dict[str, Any]]:
             raise ValueError("invalid resource subscription source")
         seen.add(item["id"])
         result.append(dict(item))
-    active = [item["type"] for item in result if item["enabled"]]
+    active = [item["type"] for item in result if item["enabled"] and item["type"] != google_ai.TYPE]
     if len(set(active)) != len(active):
         raise ValueError("only one active resource per type is supported")
     return result
@@ -146,17 +146,25 @@ def _private_json(path: Path, limit: int) -> dict:
     return raw
 
 
-def google_snapshot(private_root: Path | None, prior: dict, now: datetime, *, collect: bool = False) -> dict:
+def google_snapshot(source: dict, private_root: Path | None, prior: dict, now: datetime, *,
+                    collect: bool = False) -> dict:
     """Load membership metadata separately from the usage snapshot. Never fall back across accounts."""
     plan = {}
+    web = source.get("usage_source") == "gemini-web"
+    filename = google_ai.row_id(source) + ".json" if web else "plan.json"
     if private_root is not None:
         folder = private_root / google_ai.TYPE
         try:
             if not private_root.is_symlink() and not folder.is_symlink():
-                plan = _private_json(folder / "plan.json", 4096)
+                plan = _private_json(folder / filename, 4096)
         except (OSError, ValueError, TypeError, RecursionError):
             pass
-    return google_ai.observation(plan, prior, now, collect=collect)
+    if web:
+        return google_ai.web_observation(source, plan, now)
+    row = google_ai.observation(plan, prior, now, collect=collect)
+    if google_ai.label(source):
+        row["label"] = google_ai.label(source)
+    return row
 
 
 def gemini_snapshot(private_root: Path | None, *, now: datetime) -> dict:
@@ -593,8 +601,8 @@ def collect_resources(sources: list[dict], previous: list[dict], fetch_source: C
         if not source["enabled"]:
             continue
         if source["type"] == google_ai.TYPE:
-            output.append(google_snapshot(private_dir, old.get(source["id"], {}), parse_observation_time(now),
-                                          collect=True))
+            output.append(google_snapshot(source, private_dir, old.get(source["id"], {}),
+                                          parse_observation_time(now), collect=True))
             continue
         if source["type"] == gemini.ULTRA_TYPE:
             output.append(ultra_snapshot(private_dir, now=parse_observation_time(now)))

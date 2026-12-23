@@ -65,7 +65,7 @@ def _project(directory: Path, key: str, private: bool):
                   gemini.TYPE: "Gemini API 免费额度", gemini.ULTRA_TYPE: "Gemini Ultra 开发者赠金"}
         data = subscription_snapshot(directory.parent)
         google = [row for row in data["resources"] if row.get("type") == google_ai.TYPE]
-        names = [row.get("plan", "Google AI") for row in google]
+        names = [" · ".join(filter(None, (google_ai.label(row), row.get("plan", "Google AI")))) for row in google]
         names.extend(labels.get(row.get("type"), row.get("title")) for row in data["resources"]
                      if row.get("type") != google_ai.TYPE)
         rows = data["codex"] + google
