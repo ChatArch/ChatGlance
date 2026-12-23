@@ -35,3 +35,8 @@ sources:
   - id: ultra
     type: gemini-ultra-credit
     enabled: false
+
+  # Personal plan and local Antigravity quotas. Requires private/google-ai/plan.json.
+  - id: google-ai
+    type: google-ai
+    enabled: false

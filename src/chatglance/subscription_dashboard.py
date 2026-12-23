@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 import math
 
-from . import gemini, xmrth
+from . import gemini, google_ai, xmrth
 from .account_limits import (
     BEIJING_TIMEZONE, _fmt_reset, _render_credit, _safe_number, html_text, normalize_account_limits_data,
 )
@@ -126,12 +126,14 @@ def render_dashboard(data: dict) -> str:
         section("credits", "开发者赠金", '<div class="sub-grants">' + "".join(credits) + "</div>",
                 '<span class="sub-note">美元 · USD</span>')
 
-    count = len(normalized["codex"])
+    google = resources.get(google_ai.TYPE)
+    count = len(normalized["codex"]) + int(google is not None)
     if count:
         tools = (f'<div class="sub-account-tools"><span class="sub-note">{count} 个账号</span>'
                  '<button type="button" data-sub-attention hidden aria-pressed="false">只看异常</button></div>')
-        calendar = _reset_status(normalized["codex_reset"])
-        section("accounts", "Codex 账号", render_accounts(normalized, allow_controls=True) + calendar, tools)
+        calendar = _reset_status(normalized["codex_reset"]) if normalized["codex"] else ""
+        accounts = render_accounts(normalized, allow_controls=True, google=google)
+        section("accounts", "订阅账号" if google is not None else "Codex 账号", accounts + calendar, tools)
     if gemini.TYPE in resources:
         models = render_gemini(resources[gemini.TYPE], now=now, compact=True)
         tools = (f'<label class="sub-search">{_icon("search")}<input type="search" data-sub-model '
@@ -164,6 +166,7 @@ def render_dashboard(data: dict) -> str:
     </header>
     <p><strong>页面自动更新</strong> 本页可见时每分钟读取最新结果，回到本页时也会更新。各项采集时间见对应卡片或账号。</p>
     <p><strong>服务端</strong> 按计划采集 Codex 额度、重置卡、公开重置记录和网络流量。快照生成于 {full_time}（北京时间）。</p>
+    {"<p><strong>Google AI</strong> 服务端按计划读取 Antigravity 额度。Google One 套餐信息以展开后显示的核验日期为准。</p>" if google is not None else ""}
     <p><strong>ChatBrowser</strong> 每天北京时间 09:00 采集已配置的赠金和免费模型限额。
       遇到临时错误，首次失败后第 5 和第 30 分钟各自动重试一次。</p>
     <p>刷新按钮只触发服务端采集，浏览器来源只重读已保存的结果。页面自动更新和手动刷新均不消耗重置卡、领取赠金或充值。</p>

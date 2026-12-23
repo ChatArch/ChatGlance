@@ -84,6 +84,14 @@ The page reads the latest results every minute while visible and when you return
 - With Chrome running and site permissions granted, ChatBrowser checks grants and free model limits daily at 09:00 Beijing time. For timeouts, network errors, browser errors or temporarily unverifiable data, it retries up to twice, 5 and 30 minutes after the first failure. Missed retries coalesce when Chrome wakes up. The next daily check takes precedence. If a session expires, sign in again in the Chrome profile running ChatBrowser. For mismatches or missing permissions, verify the account, project and site access.
 - The refresh button starts server collection. Browser sources use the results already saved by ChatBrowser. Page updates and manual refreshes never redeem reset cards, apply grants or add prepaid funds. Independently scheduled server jobs continue to follow existing automatic reset policies.
 
+## Google AI
+
+Open `/account-limits#google-ai` after signing in to the main workbench. The first row shows the Gemini group's Antigravity usage over five hours and a week. Expand it for the other model group and the dated Google One plan. The plan and list price are manually verified. Server refreshes update quota readings, marked stale after 90 minutes. Developer grants and free Gemini API limits stay separate.
+
+1. Verify the same account in Google One and `~/.local/bin/agy login --status` as the service user. Check `agy usage --json`.
+2. Create an owner-only `private/google-ai/plan.json` under the runtime with `plan` (e.g. `Google AI Pro`), `plan_checked_on` (YYYY-MM-DD) and `account_sha256` (lowercase SHA-256 hex of the casefolded UTF-8 login email). Optional verified fields are `member_since`, integer `storage_tb`, `managed_by` and a two-decimal string `monthly_usd`.
+3. Add `{id: google-ai, type: google-ai, enabled: true}` to `sources` in `config/resource-subscriptions.yml` and refresh subscriptions. A different login suppresses prior usage. Page views only read snapshots. No API key or model request is needed. Disabling the source hides the row immediately.
+
 ## Gemini API free tier
 
 Bind a free project in ChatBrowser on the main workbench host. Allow access to Google AI Studio and sync once. Verify that `private/gemini-api-free/free.browser.json` exists. Append `- {id: free, type: gemini-api-free, enabled: true}` to `sources` in `config/resource-subscriptions.yml`. Omit keys, project IDs and account details. Open the signed-in subscriptions page to read the local observation. Use `enabled: false` to remove the card.

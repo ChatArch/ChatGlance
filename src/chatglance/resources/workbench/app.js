@@ -85,7 +85,7 @@
     } else if (k==='projects') body='<div class="stat"><strong>'+data.total+'</strong> '+(signedIn?'个仓库':'个公开仓库')+'<small>'+data.prs+' 个开放 PR</small></div>'+
       '<div class="recent">'+data.rows.map(r=>outside(r.url,icon('projects')+'<span>'+esc(r.name)+'</span><time>'+stamp(r.date,true)+'</time>')).join('')+'</div>';
     else if (k==='sites') body='<div class="stat"><strong>'+data.total+'</strong> 个站点<small>'+data.healthy+' 个健康</small></div>'+items(data.rows);
-    else if (k==='account-limits') body='<div class="stat"><strong>'+data.ok+'<small> / '+data.total+'</small></strong> 个 Codex 账号状态正常</div><p>'+data.resources.map(esc).join(' · ')+'</p>';
+    else if (k==='account-limits') body='<div class="stat"><strong>'+data.ok+'<small> / '+data.total+'</small></strong> 个订阅账号状态正常</div><p>'+data.resources.map(esc).join(' · ')+'</p>';
     return '<article class="tile '+(w.wide?'wide':'')+'"><div class="tile-head">'+icon(k)+
       (linked?'<a href="'+url(k)+'">'+esc(name)+icon('arrow')+'</a>':'<strong>'+esc(name)+'</strong>')+
       (data?.stamp?'<time title="'+esc(data.stamp)+'">'+stamp(data.stamp)+'</time>':'')+'</div>'+body+'</article>';

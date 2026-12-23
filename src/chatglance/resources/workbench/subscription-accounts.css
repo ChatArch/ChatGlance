@@ -86,6 +86,15 @@
   background: var(--bg);
 }
 #subscription-dashboard .acct-details :is(p, .reset-row) { margin: 0 0 6px; }
+#subscription-dashboard .acct-group { grid-column: 1 / 2; font-weight: 550; }
+#subscription-dashboard .acct-meta {
+  grid-column: 1 / -1;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+#subscription-dashboard .acct-meta p:last-child { margin: 0; }
+#subscription-dashboard .acct-plan-info { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 #subscription-dashboard .acct-details :is(.acct-note, .limit-status-line) { color: var(--color-negative); }
 #subscription-dashboard .acct-details .reset-row {
   display: flex;
@@ -141,6 +150,8 @@
     color: var(--muted);
   }
   #subscription-dashboard .acct-windows { grid-column: 1/-1; grid-row: 2; font-size: 12px; }
+  #subscription-dashboard .acct-group { grid-column: 1/-1; }
+  #subscription-dashboard .acct-meta { margin-top: 2px; }
   #subscription-dashboard .acct-window { grid-template-columns: 38px minmax(0, 1fr) 47px 88px; gap: 6px; }
   #subscription-dashboard .acct-time { padding-left: 0; text-align: right; }
 }
