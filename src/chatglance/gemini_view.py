@@ -17,6 +17,7 @@ _MESSAGES = {
     "auth_required": "请在采集浏览器中登录 Google AI Studio",
     "permission_required": "当前账号无权查看项目额度",
     "account_mismatch": "采集账号或项目与配置不符",
+    "availability_redirect": "AI Studio 跳转至地区可用性说明页，当前额度未知",
     "not_free": "当前项目不在免费层",
     "invalid_data": "无法核验免费层额度",
     "network_error": "网络异常，额度更新失败",
@@ -114,6 +115,8 @@ def render_gemini(resource: dict, *, now: datetime, compact: bool = False) -> st
     timing = []
     if state != "ok":
         note = " · 显示上次成功值" if rows else ""
+        if rows and success and state == "availability_redirect":
+            note = f" · 以下为 {success:%Y-%m-%d %H:%M} 的历史读数"
         color = "var(--color-text-subdue)" if state == "pending" else "var(--color-negative)"
         warning = f'<p class="limit-status-line" role="status" style="color:{color}">{_MESSAGES[state]}{note}</p>'
         if checked:

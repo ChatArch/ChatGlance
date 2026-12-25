@@ -7,7 +7,7 @@ The optional Python workbench serves the main site from snapshots. Guests can se
 Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install `ChatGlance[web]` and remove `server` from `modules`.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.7'
+python -m pip install 'ChatGlance[web,server]==0.5.8'
 chatglance --version
 chatglance --tree
 ```
@@ -95,6 +95,8 @@ Open `/account-limits#google-ai` after signing in to the main workbench. The fir
 You can give the original account a short `label`. Add each additional account with a unique entry like `{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: gemini-web}`. Store its matching `id`, plan and verification date in `private/google-ai/<id>.json`. An optional `gemini_usage` object holds a dated [Gemini web reading](https://gemini.google.com/usage) with `observed_at` and two entries, `5h` and `weekly`, each containing `used_percent` and an optional `reset_at`. Include time zones. Web observations never invoke the local CLI. Refresh preserves the observation time and drops old readings at reset.
 
 ## Gemini API free tier
+
+ChatBrowser 0.2.2 and later report redirects to the AI Studio availability page separately. The workbench dates the last observation and marks current usage as unknown. Once access returns, refresh from the extension or wait for the next daily check.
 
 Bind a free project in ChatBrowser on the main workbench host. Allow access to Google AI Studio and sync once. Verify that `private/gemini-api-free/free.browser.json` exists. Append `- {id: free, type: gemini-api-free, enabled: true}` to `sources` in `config/resource-subscriptions.yml`. Omit keys, project IDs and account details. Open the signed-in subscriptions page to read the local observation. Use `enabled: false` to remove the card.
 

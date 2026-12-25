@@ -183,7 +183,7 @@ def gemini_snapshot(private_root: Path | None, *, now: datetime) -> dict:
         raw = _private_json(path, 64 * 1024)
         if (raw.keys() != {"schema", "status", "attempted_at", "last_success_at", "quota"}
                 or type(raw["schema"]) is not int or raw["schema"] != 1
-                or raw["status"] not in _BROWSER_ERRORS | {"ok", "not_free", "permission_required"}):
+                or raw["status"] not in _BROWSER_ERRORS | {"ok", "not_free", "permission_required", "availability_redirect"}):
             raise ValueError("invalid free-tier state")
         attempt = _timestamp(raw["attempted_at"], now)
         status = raw["status"]

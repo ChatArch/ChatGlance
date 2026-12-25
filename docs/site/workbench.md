@@ -7,7 +7,7 @@
 在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 `ChatGlance[web]` 并从 `modules` 移除 `server`。
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.7'
+python -m pip install 'ChatGlance[web,server]==0.5.8'
 chatglance --version
 chatglance --tree
 ```
@@ -95,6 +95,8 @@ chatglance --tree
 如有多个账号，可为原账号设置短名称 `label`。其他账号逐一增加来源，例如 `{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: gemini-web}`。每行独立使用 `private/google-ai/<id>.json`。文件中需有匹配的 `id`、套餐及核验日期。可选的 `gemini_usage` 记录 [Gemini 网页用量](https://gemini.google.com/usage) 的 `observed_at` 时间和 `5h`、`weekly` 两项，每项包含已用百分数 `used_percent` 与可选重置时间 `reset_at`。时间须包含时区。网页读数不会调用本机 Antigravity。重新载入保留原核验时间，窗口重置后隐藏旧数值。
 
 ## Gemini API 免费额度
+
+ChatBrowser 0.2.2 起会单独报告 AI Studio 跳转至地区可用性说明页的情况。此时旧额度带有实际观测时间，当前用量未知。恢复访问后可在扩展中刷新，或等待下一次每日采集。
 
 在主工作台的 ChatBrowser 中绑定免费项目，授权访问 Google AI Studio，并同步一次。确认 `private/gemini-api-free/free.browser.json` 已生成。在主站 `config/resource-subscriptions.yml` 的 `sources` 列表追加 `- {id: free, type: gemini-api-free, enabled: true}`。无需填写密钥、项目 ID 或账号。登录后打开订阅页即可查看。页面只读本地快照，设置 `enabled: false` 可移除卡片。
 

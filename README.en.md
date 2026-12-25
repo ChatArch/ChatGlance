@@ -23,7 +23,7 @@ ChatGlance collects project, server, site and subscription snapshots for a perso
 Use Python 3.10 or newer in the main site's environment. Choose `ChatGlance[web]` for the workbench alone. The following command also installs ChatServe 0.2.2 or a compatible later 0.2.x release for read-only Server access.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.7'
+python -m pip install 'ChatGlance[web,server]==0.5.8'
 chatglance --version
 chatglance --tree
 ```

@@ -44,6 +44,7 @@ def browser_action(state: str) -> str:
         "auth_required": "请在采集用的 Chrome 中重新登录官方页面。",
         "account_mismatch": "请核对官方页面的登录账号和所选订阅或项目。",
         "permission_required": "请核对项目访问权限和扩展的站点授权。",
+        "availability_redirect": "请核对 Google AI Studio 的访问条件。ChatBrowser 每天 09:00 自动检查，恢复访问后也可手动刷新。",
         "not_free": "请在 AI Studio 核对绑定项目的免费层级。",
         "overdue": "请确认采集用的 Chrome 正在运行，ChatBrowser 已启用并获授权。",
     }.get(state, "ChatBrowser 每天北京时间 09:00 自动采集。")
