@@ -421,6 +421,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#google-ai" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Google AI
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gemini-api" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -739,6 +750,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#google-ai" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Google AI
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#gemini-api" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -806,7 +828,7 @@
 <p>主站可直接用 Python 提供工作台，读取现有快照，按登录状态显示页面。访客只能看到公开项目和公开书签。未启用工作台的主站与独立实例继续使用 <a href="../deployment/">Go 部署流程</a>。</p>
 <h2 id="_2">安装和启用</h2>
 <p>在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 <code>ChatGlance[web]</code> 并从 <code>modules</code> 移除 <code>server</code>。</p>
-<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.7'</span>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.8'</span>
 chatglance<span class="w"> </span>--version
 chatglance<span class="w"> </span>--tree
 </code></pre></div>
@@ -866,7 +888,16 @@ chatglance<span class="w"> </span>--tree
 <li>Chrome 中启用并授权的 ChatBrowser 每天 09:00 采集赠金和免费模型限额。遇到超时、网络异常、浏览器错误或页面数据暂时无法核验时，扩展会在首次失败后的第 5 和第 30 分钟自动重试，最多两次。浏览器休眠时错过的重试会合并，下一次每日任务优先。登录失效时需在采集用的 Chrome 中重新登录。账号不符或缺少授权时，请核对当前账号、项目以及站点权限。</li>
 <li>刷新按钮会触发服务端采集。浏览器来源只读取 ChatBrowser 已保存的结果。页面自动更新和手动刷新都不会消耗重置卡、领取赠金或充值。独立运行的服务端定时任务仍遵循已有的自动用卡策略。</li>
 </ul>
+<h2 id="google-ai">Google AI</h2>
+<p>登录主站后，打开 <code>/account-limits#google-ai</code>。首行是 Antigravity 中 Gemini 模型组的 5 小时与每周已用比例、重置时间。展开可查看其他模型组及核验过的 Google One 套餐。套餐来自带日期的人工核对，月费按当时标价展示。额度随服务端刷新任务更新，超过 90 分钟会标为历史值。Google One 会员、开发者赠金、Gemini API 免费层各自独立。</p>
+<ol>
+<li>在运行主站的系统用户下，确认 <code>~/.local/bin/agy login --status</code> 使用目标 Google 账号，<code>agy usage --json</code> 能读取额度。在 Google One 核对同一账号的方案。</li>
+<li>在运行目录创建仅本人可读的 <code>private/google-ai/plan.json</code>，填写 <code>plan</code>（如 <code>Google AI Pro</code>）、<code>plan_checked_on</code>（YYYY-MM-DD）和 <code>account_sha256</code>（登录邮箱经 casefold 后按 UTF-8 计算 SHA-256 的小写十六进制值）。可另填 <code>member_since</code>、<code>storage_tb</code>（整数）、<code>managed_by</code> 和 <code>monthly_usd</code>（两位小数的字符串）。仅保留已核实的字段。</li>
+<li>在 <code>config/resource-subscriptions.yml</code> 的 <code>sources</code> 中添加 <code>{id: google-ai, type: google-ai, enabled: true}</code>。刷新订阅页数据。账号不符时停止显示旧额度。网页只读快照，无需登录 Google、提交提示或配置 API 密钥。停用来源立即隐藏该行。</li>
+</ol>
+<p>如有多个账号，可为原账号设置短名称 <code>label</code>。其他账号逐一增加来源，例如 <code>{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: gemini-web}</code>。每行独立使用 <code>private/google-ai/&lt;id&gt;.json</code>。文件中需有匹配的 <code>id</code>、套餐及核验日期。可选的 <code>gemini_usage</code> 记录 <a href="https://gemini.google.com/usage">Gemini 网页用量</a> 的 <code>observed_at</code> 时间和 <code>5h</code>、<code>weekly</code> 两项，每项包含已用百分数 <code>used_percent</code> 与可选重置时间 <code>reset_at</code>。时间须包含时区。网页读数不会调用本机 Antigravity。重新载入保留原核验时间，窗口重置后隐藏旧数值。</p>
 <h2 id="gemini-api">Gemini API 免费额度</h2>
+<p>ChatBrowser 0.2.2 起会单独报告 AI Studio 跳转至地区可用性说明页的情况。此时旧额度带有实际观测时间，当前用量未知。恢复访问后可在扩展中刷新，或等待下一次每日采集。</p>
 <p>在主工作台的 ChatBrowser 中绑定免费项目，授权访问 Google AI Studio，并同步一次。确认 <code>private/gemini-api-free/free.browser.json</code> 已生成。在主站 <code>config/resource-subscriptions.yml</code> 的 <code>sources</code> 列表追加 <code>- {id: free, type: gemini-api-free, enabled: true}</code>。无需填写密钥、项目 ID 或账号。登录后打开订阅页即可查看。页面只读本地快照，设置 <code>enabled: false</code> 可移除卡片。</p>
 <p><a href="https://aistudio.google.com/rate-limit?timeRange=last-1-day">AI Studio 限额页</a> 展示各模型过去 1 天的峰值与上限，按项目共享。RPM 是每分钟请求数，TPM 是每分钟输入 Token 数，RPD 是每日请求数。每日限额在太平洋时间午夜重置。峰值无法用于计算今天的剩余额度。卡片仅显示有免费额度的模型，区分缺失值和不限量。超过 36 小时提示过期，项目不匹配或退出免费层时隐藏旧数据。</p>
 <h2 id="gemini-ultra">Gemini Ultra 开发者赠金</h2>
