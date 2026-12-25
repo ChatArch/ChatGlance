@@ -23,7 +23,7 @@ ChatGlance 为个人工作台和 Glance 仪表盘采集项目、服务器、站�
 在主站的 Python 3.10 或更新环境中安装。只需工作台时选 `ChatGlance[web]`。下面的命令同时安装只读 Server 所需的 ChatServe 0.2.2 或兼容的 0.2.x 版本。
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.7'
+python -m pip install 'ChatGlance[web,server]==0.5.8'
 chatglance --version
 chatglance --tree
 ```
@@ -31,6 +31,7 @@ chatglance --tree
 按[工作台部署说明](docs/site/workbench.md)设置 ChatEnv、`config/workbench.json` 和访问来源。运行 `chatglance runtime check` 验证，再用 `chatglance runtime serve` 启动。工作台直接读取快照，刷新数据后无需重启。
 
 - 项目页可按 GitHub 组织筛选。配置[仓库分类与标签](docs/site/workbench.md)后，可搜索用途、筛选标签及查看占位项目。站点状态可来自远端 Gatus。Server 共用现有服务器快照，提供只读的资源、任务和日志视图。
+- 登录后可在[订阅账号](docs/site/workbench.md#google-ai)首行查看 Google AI 个人套餐与 Antigravity 额度。仅在主站配置后启用。
 - 在订阅详情页按赠金、Codex 账号、模型限额或网络流量查看。账号可以只看异常，输入模型名可以搜索折叠的免费模型。
 - 登录后可单独查看 Gemini Ultra 开发者赠金的所属月份、到期日和应用状态。赠金卡不提供可用余额。
 - 主站订阅页可通过 ChatBrowser 查看 Gemini API 免费层各模型过去 1 天的峰值与上限。配置见[工作台](docs/site/workbench.md)。ChatGlance 无需读取 Gemini 密钥。

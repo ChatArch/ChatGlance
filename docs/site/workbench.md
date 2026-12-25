@@ -7,7 +7,7 @@
 在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 `ChatGlance[web]` 并从 `modules` 移除 `server`。
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.7'
+python -m pip install 'ChatGlance[web,server]==0.5.8'
 chatglance --version
 chatglance --tree
 ```
@@ -84,7 +84,19 @@ chatglance --tree
 - Chrome 中启用并授权的 ChatBrowser 每天 09:00 采集赠金和免费模型限额。遇到超时、网络异常、浏览器错误或页面数据暂时无法核验时，扩展会在首次失败后的第 5 和第 30 分钟自动重试，最多两次。浏览器休眠时错过的重试会合并，下一次每日任务优先。登录失效时需在采集用的 Chrome 中重新登录。账号不符或缺少授权时，请核对当前账号、项目以及站点权限。
 - 刷新按钮会触发服务端采集。浏览器来源只读取 ChatBrowser 已保存的结果。页面自动更新和手动刷新都不会消耗重置卡、领取赠金或充值。独立运行的服务端定时任务仍遵循已有的自动用卡策略。
 
+## Google AI
+
+登录主站后，打开 `/account-limits#google-ai`。首行是 Antigravity 中 Gemini 模型组的 5 小时与每周已用比例、重置时间。展开可查看其他模型组及核验过的 Google One 套餐。套餐来自带日期的人工核对，月费按当时标价展示。额度随服务端刷新任务更新，超过 90 分钟会标为历史值。Google One 会员、开发者赠金、Gemini API 免费层各自独立。
+
+1. 在运行主站的系统用户下，确认 `~/.local/bin/agy login --status` 使用目标 Google 账号，`agy usage --json` 能读取额度。在 Google One 核对同一账号的方案。
+2. 在运行目录创建仅本人可读的 `private/google-ai/plan.json`，填写 `plan`（如 `Google AI Pro`）、`plan_checked_on`（YYYY-MM-DD）和 `account_sha256`（登录邮箱经 casefold 后按 UTF-8 计算 SHA-256 的小写十六进制值）。可另填 `member_since`、`storage_tb`（整数）、`managed_by` 和 `monthly_usd`（两位小数的字符串）。仅保留已核实的字段。
+3. 在 `config/resource-subscriptions.yml` 的 `sources` 中添加 `{id: google-ai, type: google-ai, enabled: true}`。刷新订阅页数据。账号不符时停止显示旧额度。网页只读快照，无需登录 Google、提交提示或配置 API 密钥。停用来源立即隐藏该行。
+
+如有多个账号，可为原账号设置短名称 `label`。其他账号逐一增加来源，例如 `{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: gemini-web}`。每行独立使用 `private/google-ai/<id>.json`。文件中需有匹配的 `id`、套餐及核验日期。可选的 `gemini_usage` 记录 [Gemini 网页用量](https://gemini.google.com/usage) 的 `observed_at` 时间和 `5h`、`weekly` 两项，每项包含已用百分数 `used_percent` 与可选重置时间 `reset_at`。时间须包含时区。网页读数不会调用本机 Antigravity。重新载入保留原核验时间，窗口重置后隐藏旧数值。
+
 ## Gemini API 免费额度
+
+ChatBrowser 0.2.2 起会单独报告 AI Studio 跳转至地区可用性说明页的情况。此时旧额度带有实际观测时间，当前用量未知。恢复访问后可在扩展中刷新，或等待下一次每日采集。
 
 在主工作台的 ChatBrowser 中绑定免费项目，授权访问 Google AI Studio，并同步一次。确认 `private/gemini-api-free/free.browser.json` 已生成。在主站 `config/resource-subscriptions.yml` 的 `sources` 列表追加 `- {id: free, type: gemini-api-free, enabled: true}`。无需填写密钥、项目 ID 或账号。登录后打开订阅页即可查看。页面只读本地快照，设置 `enabled: false` 可移除卡片。
 

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.5.8 - 2026-12-26
+
+- Identify AI Studio redirects to the availability page. Date retained model limits and differentiate them from current usage.
+
+- Keep multiple Google accounts separate by label and URL. Dated Gemini web observations expire per window and never read another account’s Antigravity session.
+
+- Add an opt-in personal Google AI row to signed-in subscriptions. Compare dated Google One plan details with read-only Antigravity usage and reset times. Keep account switching, stale data, developer grants and API quotas separate.
+
 ## 0.5.7 - 2026-12-16
 
 - Show the current subscription timestamp after transient job feedback. A saved receipt no longer hides automatic updates.

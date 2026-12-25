@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 import yaml
 
-from . import gemini, xmrth
+from . import gemini, google_ai, xmrth
 from .timestamps import parse_observation_time
 
 SOURCE_TYPE = "aliyun-shared-traffic"
@@ -82,6 +82,9 @@ def load_resource_config(path: Path) -> list[dict[str, Any]]:
             if (set(item) != {"id", "type", "enabled", "profile"}
                     or not isinstance(item["profile"], str) or not _PROFILE.fullmatch(item["profile"])):
                 raise ValueError("invalid shared traffic source")
+        elif item.get("type") == google_ai.TYPE:
+            if not google_ai.valid_source(item):
+                raise ValueError("invalid personal Google AI source")
         elif item.get("type") == gemini.ULTRA_TYPE:
             if item["id"] != "ultra" or set(item) != {"id", "type", "enabled"}:
                 raise ValueError("invalid Ultra developer grant source")
@@ -99,7 +102,7 @@ def load_resource_config(path: Path) -> list[dict[str, Any]]:
             raise ValueError("invalid resource subscription source")
         seen.add(item["id"])
         result.append(dict(item))
-    active = [item["type"] for item in result if item["enabled"]]
+    active = [item["type"] for item in result if item["enabled"] and item["type"] != google_ai.TYPE]
     if len(set(active)) != len(active):
         raise ValueError("only one active resource per type is supported")
     return result
@@ -143,6 +146,27 @@ def _private_json(path: Path, limit: int) -> dict:
     return raw
 
 
+def google_snapshot(source: dict, private_root: Path | None, prior: dict, now: datetime, *,
+                    collect: bool = False) -> dict:
+    """Load membership metadata separately from the usage snapshot. Never fall back across accounts."""
+    plan = {}
+    web = source.get("usage_source") == "gemini-web"
+    filename = google_ai.row_id(source) + ".json" if web else "plan.json"
+    if private_root is not None:
+        folder = private_root / google_ai.TYPE
+        try:
+            if not private_root.is_symlink() and not folder.is_symlink():
+                plan = _private_json(folder / filename, 4096)
+        except (OSError, ValueError, TypeError, RecursionError):
+            pass
+    if web:
+        return google_ai.web_observation(source, plan, now)
+    row = google_ai.observation(plan, prior, now, collect=collect)
+    if google_ai.label(source):
+        row["label"] = google_ai.label(source)
+    return row
+
+
 def gemini_snapshot(private_root: Path | None, *, now: datetime) -> dict:
     """Read only the local collector's latest validated, project-bound observation."""
     result = {"id": "free", "type": gemini.TYPE, "status": "pending",
@@ -159,7 +183,7 @@ def gemini_snapshot(private_root: Path | None, *, now: datetime) -> dict:
         raw = _private_json(path, 64 * 1024)
         if (raw.keys() != {"schema", "status", "attempted_at", "last_success_at", "quota"}
                 or type(raw["schema"]) is not int or raw["schema"] != 1
-                or raw["status"] not in _BROWSER_ERRORS | {"ok", "not_free", "permission_required"}):
+                or raw["status"] not in _BROWSER_ERRORS | {"ok", "not_free", "permission_required", "availability_redirect"}):
             raise ValueError("invalid free-tier state")
         attempt = _timestamp(raw["attempted_at"], now)
         status = raw["status"]
@@ -575,6 +599,10 @@ def collect_resources(sources: list[dict], previous: list[dict], fetch_source: C
     output = []
     for source in sources:
         if not source["enabled"]:
+            continue
+        if source["type"] == google_ai.TYPE:
+            output.append(google_snapshot(source, private_dir, old.get(source["id"], {}),
+                                          parse_observation_time(now), collect=True))
             continue
         if source["type"] == gemini.ULTRA_TYPE:
             output.append(ultra_snapshot(private_dir, now=parse_observation_time(now)))

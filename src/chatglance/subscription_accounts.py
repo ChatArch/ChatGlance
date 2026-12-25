@@ -1,10 +1,11 @@
-"""Compact Codex account rows for the private workbench."""
+"""Compact account rows for the private workbench."""
 
 from __future__ import annotations
 
 import hashlib
 import math
 
+from . import google_ai
 from .account_limits import (
     _display_error,
     _parse_datetime,
@@ -138,10 +139,115 @@ def _account(profile: dict, index: int, control_path: str) -> str:
 </article>"""
 
 
-def render_accounts(normalized: dict, *, allow_controls: bool) -> str:
+def _google_account(source: dict) -> str:
+    """One personal subscription, using only the associated provider's observations."""
+    key = html_text(google_ai.row_id(source))
+    alias = google_ai.label(source)
+    web = source.get("usage_source") == "gemini-web"
+    provider = "Gemini 网页" if web else "Antigravity"
+    plan = google_ai.plan_fields(source)
+    title = html_text(plan.get("plan"), "Google AI")
+    heading = (f'<strong>{html_text(alias)}</strong><span class="acct-plan">{title}</span>'
+               if alias else f'<strong>{title}</strong>')
+    facts = []
+    if plan:
+        facts.append(f'套餐核验于 {html_text(plan["plan_checked_on"])}')
+        if plan.get("storage_tb"):
+            facts.append(f'{html_text(plan["storage_tb"])} TB')
+        if plan.get("monthly_usd"):
+            facts.append(f'月费标价 US${html_text(plan["monthly_usd"])}')
+        if plan.get("managed_by"):
+            facts.append(f'由 {html_text(plan["managed_by"])} 管理')
+        if plan.get("member_since"):
+            facts.append(f'入会 {html_text(plan["member_since"])}')
+    else:
+        facts.append("套餐待核验")
+
+    status = text_value(source.get("status"))
+    stale = bool(source.get("stale"))
+    windows = source.get("windows")
+    if not isinstance(windows, dict) or status == "account_mismatch" or (status != "ok" and not stale):
+        windows = {}
+    rows = {}
+    missing = False
+    for group in ("gemini", "3p"):
+        if group == "3p" and (web or not ("3p-5h" in windows or "3p-weekly" in windows)):
+            continue
+        rows[group] = ""
+        for period, seconds, label in (("5h", 18000, "5 小时额度"), ("weekly", 604800, "每周额度")):
+            window = windows.get(f"{group}-{period}")
+            used = window.get("used_percent") if isinstance(window, dict) else None
+            valid = type(used) in (int, float) and 0 <= used <= 100
+            if valid and status == "overdue":
+                window = {"used_percent": used}
+            row, unknown = _window(seconds, label, window if valid else None)
+            rows[group] += row
+            missing |= unknown
+    message = {
+        "ok": "部分额度未知" if missing else "",
+        "pending": "等待网页核验" if web else "等待首次采集",
+        "account_mismatch": f"请核对 {provider} 登录账号",
+        "auth_error": f"请重新登录 {provider}",
+        "network_error": "额度查询失败",
+        "overdue": "额度读数过期",
+    }.get(status, "无法核验额度")
+    if stale and windows:
+        message = " · ".join(filter(None, [message, "历史值"]))
+    state = "attention" if message else "ok"
+    warning = f'<span class="acct-warning">{message}</span>' if message else ""
+    checked = local_time(source.get("checked_at"))
+    success = local_time(source.get("last_successful_at"))
+    activity = timings(checked, success, failed=status != "ok" or stale)
+    if web:
+        mode = "自动采集" if source.get("auto_update") is True else "单次核验"
+        origin = f"Gemini 网页 · {mode}"
+        observation = f"网页核验 {success:%m-%d %H:%M}" if success else "暂无网页核验记录"
+        if success and success == checked:
+            activity = f"网页核验 {success:%Y-%m-%d %H:%M}"
+        usage = ('<a href="https://gemini.google.com/usage" target="_blank" rel="noopener noreferrer">'
+                 'Gemini 网页用量 ↗</a> · 请用对应账号查看')
+    else:
+        origin = "Antigravity · Gemini"
+        observation = f"上次成功 {success:%m-%d %H:%M}" if success else "暂无成功时间"
+        usage = "Antigravity 额度"
+    secondary = ""
+    if "3p" in rows:
+        secondary = ('<strong class="acct-group">Antigravity · Claude 和 GPT</strong>'
+                     f'<span class="acct-windows">{rows["3p"]}</span>')
+    return f"""
+<article id="{key}" data-account-state="{state}" data-account-key="{key}">
+  <details>
+    <summary class="acct-grid">
+      <span class="acct-identity">
+        <span class="badge b1" aria-hidden="true">G</span>
+        <span class="acct-info">
+          <span class="acct-title">{heading}</span>
+          <span class="sub-observation">{origin}</span>
+          <span class="sub-observation">{observation}</span>{warning}
+        </span>
+      </span>
+      <span class="acct-windows">{rows["gemini"]}</span>
+      <span class="acct-count" aria-label="不适用重置卡">—</span>
+    </summary>
+    <div class="acct-grid acct-details">
+      {secondary}
+      <div class="acct-meta limit-muted">
+        <p class="acct-plan-info"><a href="https://one.google.com/" target="_blank" rel="noopener noreferrer">Google One ↗</a>
+          {"".join(f"<span>{item}</span>" for item in facts)}</p>
+        <p>{usage} · {activity}（北京时间）</p>
+      </div>
+    </div>
+  </details>
+</article>"""
+
+
+def render_accounts(normalized: dict, *, allow_controls: bool, google: dict | list[dict] | None = None) -> str:
     """Render already normalized profiles, preserving their configured order."""
     path = normalized["reset_control_path"] if allow_controls else ""
     rows = "".join(_account(profile, index, path) for index, profile in enumerate(normalized["codex"]))
+    if google:
+        sources = [google] if isinstance(google, dict) else google
+        rows = "".join(_google_account(source) for source in sources) + rows
     if not rows:
         return '<p class="acct-empty">暂无 Codex 账号数据。</p>'
     return f"""

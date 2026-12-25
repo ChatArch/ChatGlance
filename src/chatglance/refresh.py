@@ -212,7 +212,7 @@ def _collect_page(key: str, root: Path, stage: Path, *, profiles: Sequence[str] 
         from .account_limits import build_account_limits_page
         from .subscriptions import parse_subscriptions, selected_profiles
         from .instances import instance_home
-        from . import gemini, xmrth
+        from . import gemini, google_ai, xmrth
         from .resource_subscriptions import (
             CREDIT_TYPES, SOURCE_TYPE, load_resource_config, collect_resources, fetch_aliyun_shared_traffic,
         )
@@ -223,6 +223,8 @@ def _collect_page(key: str, root: Path, stage: Path, *, profiles: Sequence[str] 
             raise RefreshError("ChatClash subscription requires the signed-in workbench")
         if any(s["enabled"] and s["type"] in (gemini.TYPE, gemini.ULTRA_TYPE) for s in resource_sources) and not workbench_enabled(root):
             raise RefreshError("Gemini requires the signed-in workbench")
+        if any(s["enabled"] and s["type"] == google_ai.TYPE for s in resource_sources) and not workbench_enabled(root):
+            raise RefreshError("Google AI requires the signed-in workbench")
         bound_home = instance_home(root) if instance else None
         settings = collection_settings(home=bound_home, env_profile=instance.env_profile if instance else None)
         selected = selected_profiles(settings, explicit=instance.accounts if instance else profiles,
@@ -254,8 +256,9 @@ def _collect_page(key: str, root: Path, stage: Path, *, profiles: Sequence[str] 
                                       now=datetime.now(timezone.utc).isoformat(), private_dir=root / "private")
             data["resources"] = legacy + cloud
         partial = bool(data.get("refresh_status", {}).get("failed_count")) or data.get("codex_reset", {}).get("status") not in {"ok", "skipped"}
+        monitored = (SOURCE_TYPE, xmrth.TYPE, gemini.TYPE, gemini.ULTRA_TYPE, google_ai.TYPE, *CREDIT_TYPES)
         partial = partial or any(row.get("status") not in {"ok", "empty"}
-                                 for row in data.get("resources", []) if row.get("type") in (SOURCE_TYPE, xmrth.TYPE, gemini.TYPE, gemini.ULTRA_TYPE, *CREDIT_TYPES))
+                                 for row in data.get("resources", []) if row.get("type") in monitored)
         return PageUpdate(key, data, render_page(key, data, allow_controls=instance is None), partial=partial)
     if key == "sites":
         from .sites import load_sites_inventory, apply_gatus_status, build_sites_page

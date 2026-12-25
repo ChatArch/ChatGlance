@@ -56,7 +56,7 @@ def _project(directory: Path, key: str, private: bool):
                     rows=[dict(name=r.get("title") or r["name"], url=safe_external_url(r.get("public_url")))
                           for r in rows[:8]])
     if key == "account-limits":
-        from . import gemini, xmrth
+        from . import gemini, google_ai, xmrth
         from .resource_subscriptions import AZURE_TYPE, OPENAI_TYPE, SOURCE_TYPE
         from .workbench_pages import subscription_snapshot
 
@@ -64,8 +64,11 @@ def _project(directory: Path, key: str, private: bool):
                   OPENAI_TYPE: "ChatGPT Pro API 赠金", xmrth.TYPE: "XMRth",
                   gemini.TYPE: "Gemini API 免费额度", gemini.ULTRA_TYPE: "Gemini Ultra 开发者赠金"}
         data = subscription_snapshot(directory.parent)
-        names = (labels.get(row.get("type"), row.get("title")) for row in data["resources"])
-        rows = data["codex"]
+        google = [row for row in data["resources"] if row.get("type") == google_ai.TYPE]
+        names = [" · ".join(filter(None, (google_ai.label(row), row.get("plan", "Google AI")))) for row in google]
+        names.extend(labels.get(row.get("type"), row.get("title")) for row in data["resources"]
+                     if row.get("type") != google_ai.TYPE)
+        rows = data["codex"] + google
         return dict(stamp=data.get("generated_at"), total=len(rows),
                     ok=sum(r.get("status") == "ok" for r in rows),
                     resources=[name.strip() for name in names if isinstance(name, str) and name.strip()])

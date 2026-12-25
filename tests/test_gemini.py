@@ -92,7 +92,7 @@ def test_missing_invalid_duplicate_oversize_and_symlink(state):
 def test_age_and_failures(state):
     assert read(state, timedelta(hours=36))["status"] == "ok"
     assert read(state, timedelta(hours=36, seconds=1))["status"] == "overdue"
-    for status in ["browser_error", "timeout", "auth_required", "network_error", "invalid_data"]:
+    for status in ["browser_error", "timeout", "auth_required", "network_error", "invalid_data", "availability_redirect"]:
         state.write_text(json.dumps({**RAW, "status": status}))
         assert read(state)["status"] == status and read(state)["quota"] == QUOTA
     for status in ["account_mismatch", "not_free"]:
