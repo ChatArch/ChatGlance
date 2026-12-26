@@ -325,6 +325,32 @@ def test_count_without_exact_card_cannot_redeem(manual):
     assert not accounts["alpha"].posts
 
 
+def test_workbench_skips_public_forecast_in_controls_and_preserves_guard(manual, monkeypatch):
+    old, accounts, store, policies = manual
+    policies["alpha"]["skip_if_forecast_24h_above"] = 70
+    current = store.load_active(ChatGlanceConfig)
+    current["CHATGLANCE_ACCOUNT_LIMITS_RESET_POLICIES"] = json.dumps(policies)
+    store.save_active(ChatGlanceConfig, current)
+    (old.runtime_home / "config").mkdir()
+    (old.runtime_home / "config/workbench.json").write_text('{"enabled":true}')
+    app = ControlApp(runtime_home=old.runtime_home, home=old.home, public_origin=ORIGIN,
+                     authenticate=old.authenticate)
+    monkeypatch.setattr("chatglance.codex_collector.fetch_public_codex_reset",
+                        lambda *a: pytest.fail("workbench consulted public reset source"))
+    result = app.refresh_status({"profile": "alpha", "csrf": app.token(COOKIE)}, COOKIE, ORIGIN)
+    assert result["state"] == "success" and not accounts["alpha"].posts
+    guarded = app.page("alpha", COOKIE)
+    assert "codexreset.org" not in guarded and "未来24小时重置预测" not in guarded
+    assert "已停止获取预测" in guarded and "70%" in guarded and 'data-automation="waiting"' in guarded
+    assert 'disabled data-forecast-blocked>检查并用卡' in guarded
+    regular = app.page("beta", COOKIE)
+    assert "已停止获取预测" not in regular and "codexreset.org" not in regular
+    assert 'data-check="forecast_probability"' not in regular
+    status, body, _ = request(app, "/use-credit", values=action(app))
+    assert status == 200 and json.loads(body)["reason"] == "forecast_unavailable"
+    assert store.load_active(ChatGlanceConfig) == current and not accounts["alpha"].posts
+
+
 def test_forecast_veto(manual, monkeypatch):
     base, accounts, store, policies = manual
     policies["alpha"]["skip_if_forecast_24h_above"] = 40

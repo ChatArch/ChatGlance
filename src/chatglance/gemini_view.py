@@ -130,7 +130,7 @@ def render_gemini(resource: dict, *, now: datetime, compact: bool = False) -> st
         activity = timings(checked, success if rows else None, failed=state != "ok")
         footer = f'<p class="limit-muted">ChatBrowser · {activity}（北京时间）</p>'
         if state != "ok":
-            warning += f'<p class="limit-muted">{browser_action(state)}</p>'
+            warning += f'<p class="limit-muted">{browser_action(state, gemini=True)}</p>'
 
     return f"""
 <article id="gemini-api-free" data-sync="{state}" class="codex-account-card site-style-card resource-card">
@@ -224,7 +224,7 @@ def render_ultra(resource: dict, *, now: datetime, compact: bool = False) -> str
             activity = timings(checked, success, failed=status in messages)
             details += f'<p class="limit-muted">ChatBrowser · {activity}（北京时间）</p>'
         if status in messages:
-            details += f'<p>{browser_action(status)}</p>'
+            details += f'<p>{browser_action(status, gemini=True)}</p>'
         return grant_card(
             anchor="gemini-ultra-credit", title="Gemini Ultra 开发者赠金", state=status, badge=badge,
             amount=amount, label="每月赠金", observation=observation, caption=caption, details_html=warning + details,

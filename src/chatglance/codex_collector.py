@@ -614,11 +614,12 @@ def collect_account_limits(*, profiles=None, output_path: str | Path, history_pa
         payload['reset_history'] = [event for event in merged_history if event.get('profile') == payload['profile']]
     generated_at = iso_now()
     public_reset = apply_last_known_public_reset(public_reset, history, generated_at=generated_at)
+    sections = ['usage_cards'] if no_public_reset else ['usage_cards', 'reset_calendar']
     result = {'generated_at': generated_at, 'collector_version': __version__, 'refresh_status': refresh_status(payloads),
               'accounts': [], 'codex': payloads,
               'codex_reset': public_reset,
               'reset_control_path': settings.get('control_path', ''),
-              'resources': [{'kind': 'codex', 'title': 'Codex account usage', 'profiles': profiles, 'sections': ['usage_cards','reset_calendar']}]}
+              'resources': [{'kind': 'codex', 'title': 'Codex account usage', 'profiles': profiles, 'sections': sections}]}
     output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + '\n', encoding='utf-8')
     return result
 

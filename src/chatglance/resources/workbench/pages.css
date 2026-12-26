@@ -77,53 +77,6 @@ html[data-theme="dark"] {
   #work-content .codex-accounts-panel { padding: 10px; }
 }
 
-.work-calendar { min-width: 0; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink); }
-.work-calendar-head { display: flex; gap: 4px; align-items: center; margin-bottom: 10px; }
-.work-calendar-head strong { margin-right: auto; font-size: 15px; }
-.work-calendar button {
-  appearance: none;
-  background: transparent;
-  border: none;
-  border-radius: 8px;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  padding: 0;
-}
-.work-calendar-head button { min-width: 28px; height: 30px; padding: 0 6px; }
-.work-calendar-head button:not([data-step="0"]) { font-size: 20px; }
-.work-calendar-week, .work-calendar-days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  text-align: center;
-  gap: 2px;
-}
-.work-calendar-week { color: var(--muted); margin-bottom: 4px; font-size: 12px; }
-.work-calendar .calendar-date {
-  display: grid;
-  place-items: center;
-  height: 32px;
-  min-width: 0;
-  border-radius: 8px;
-}
-.work-calendar .calendar-spillover-date { color: var(--muted); opacity: .58; }
-.work-calendar [aria-current="date"] { color: var(--panel); background: var(--accent); font-weight: 700; }
-.work-calendar [aria-current="date"]:is(.codex-reset-confirmed,.codex-reset-forecast) {
-  outline-color: var(--panel);
-}
-.work-calendar button:hover { color: var(--accent); background: var(--soft); }
-.work-calendar button:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
-.work-calendar .codex-reset-legend { margin: 10px 0 0; font-size: 12px; }
-.work-calendar output:not(:empty) {
-  display: block;
-  font-size: 12px;
-  margin-top: 8px;
-  padding: 8px;
-  border-radius: 8px;
-  overflow-wrap: anywhere;
-  background: var(--soft);
-}
-
 /* Reviewed project annotations and organization-scoped filters. */
 #work-content .projects-board [hidden] { display: none !important; }
 .catalog-tools {

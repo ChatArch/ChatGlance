@@ -1,12 +1,10 @@
 """Offline checks for the snapshot-backed personal workbench pages."""
 
-import html
 import json
-import re
 
 import pytest
 
-from chatglance.workbench_pages import calendar_widget, content
+from chatglance.workbench_pages import content
 
 
 def snapshot(root, name, data):
@@ -76,12 +74,12 @@ def test_private_site_links_and_covers(tmp_path):
     assert "javascript:" not in fragment and "<script>" not in fragment
 
 
-def test_private_subscription_controls_and_calendar(tmp_path):
+def test_private_subscription_keeps_controls_and_window_times_without_calendar(tmp_path):
     snapshot(tmp_path, "account-limits", {
         "reset_control_path": "/_chatglance/reset-policy/",
         "codex": [{"profile": "demo", "windows": [
-            {"window_seconds": 604800, "reset_at": "2099-12-02T01:20:00+08:00"},
-            {"window_seconds": 18000, "reset_at": "2099-12-03T01:20:00+08:00"},
+            {"name": "secondary_window", "window_seconds": 604800, "reset_at": "2099-12-02T01:20:00+08:00"},
+            {"name": "primary_window", "window_seconds": 18000, "reset_at": "2099-12-03T01:20:00+08:00"},
         ]}],
         "codex_reset": {"status": "ok", "events": [
             {"scope": "Confirmed <script>", "time_bjt": "2099-12-02 07:00:00 +0800"},
@@ -90,14 +88,6 @@ def test_private_subscription_controls_and_calendar(tmp_path):
     fragment = content(tmp_path, "account-limits", authenticated=True)
     assert "/_chatglance/reset-policy/pages/?page=account-limits&amp;view=icon" in fragment
     assert "/_chatglance/reset-policy/?profile=demo" in fragment
-    calendar = calendar_widget(tmp_path)
-    assert '<script>' not in calendar
-    days = json.loads(html.unescape(re.search(r'data-days="([^"]+)"', calendar)[1]))
-    assert days == {"2099-12-02": {"official": ["Confirmed <script>"], "forecast": ["demo · 7天窗口"]}}
-    assert "实线" in calendar and "虚线" in calendar
-
-
-def test_home_calendar_survives_unavailable_snapshot(tmp_path):
-    assert 'data-days="{}"' in calendar_widget(tmp_path)
-    snapshot(tmp_path, "account-limits", [])
-    assert "官方重置记录暂不可用" in calendar_widget(tmp_path)
+    assert "12-02 01:20" in fragment and "12-03 01:20" in fragment
+    assert "Confirmed" not in fragment and "重置日历" not in fragment
+    assert "公开重置记录" not in fragment and "codexreset.org" not in fragment

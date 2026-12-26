@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.5.9 - 2026-12-26
+
+- Retire the workbench reset calendar and its external feed. Existing layouts retain their other widgets, order and revision. Account reset times and credit settings remain available. Policies requiring a forecast keep blocking automatic and checked redemption without one.
+- Describe the hourly AI Studio checks and recovery schedule available with ChatBrowser 0.2.3.
+
 ## 0.5.8 - 2026-12-26
 
 - Identify AI Studio redirects to the availability page. Date retained model limits and differentiate them from current usage.

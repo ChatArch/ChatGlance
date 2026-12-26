@@ -50,10 +50,11 @@ def test_refresh_help_distinguishes_server_snapshot_and_browser_reads():
     assert 'popovertarget="sub-refresh-scope"' in output and "浏览器来源只重读" in output
     assert "可见时每分钟" in output and "回到本页时" in output
     assert "ChatBrowser" in output and "北京时间 09:00" in output and "第 5 和第 30 分钟" in output
+    assert "0.2.3" in output and "每小时检查 AI Studio" in output and "旧版本沿用每日计划" in output
     assert "手动刷新均不消耗重置卡" in output and "数据截至 2028-02-28" in output
 
 
-def test_calendar_outage_is_separate_from_healthy_codex_profile():
+def test_legacy_calendar_outage_is_absent_from_the_workbench():
     output = render_dashboard({
         "codex": [{"profile": "example", "observed_at": STAMP,
                    "reset_credits": {"status": "ok", "available_count": 0},
@@ -62,7 +63,7 @@ def test_calendar_outage_is_separate_from_healthy_codex_profile():
                         "last_successful_at": "2028-02-27T17:20:00Z"},
     })
     assert 'data-account-state="ok"' in output and "上次成功 02-29 00:05" in output
-    assert "公开重置记录显示历史值" in output and "上次成功 2028-02-28 01:20" in output
+    assert "公开重置记录" not in output and "上次成功 2028-02-28 01:20" not in output
 
 
 @pytest.mark.parametrize("source", [
@@ -77,6 +78,7 @@ def test_browser_timeout_preserves_attempt_and_previous_success(source):
     assert "上次尝试 2028-02-29 00:12" in output and "上次成功 2028-02-29 00:05" in output
     card = output.split('<article id="', 1)[1]
     assert "ChatBrowser 自动重试" in card and "第 5 和第 30 分钟" in card
+    assert ("每小时复查" in card) == (source["type"] in {gemini.TYPE, gemini.ULTRA_TYPE})
     assert "重新加载本页" not in output and "刷新本页" not in output
 
 

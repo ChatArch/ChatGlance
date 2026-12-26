@@ -10,11 +10,11 @@ import sqlite3
 from .urls import safe_external_url
 
 MODULES = ("server", "projects", "sites", "account-limits")
-WIDGETS = (*MODULES, "calendar", "bookmarks", "note", "link")
+WIDGETS = (*MODULES, "bookmarks", "note", "link")
 DEFAULT = {"revision": 0, "hidden": [], "pages": [
     {"id": "home", "title": "工作台", "widgets": [
         {"kind": kind, "wide": False} for kind in
-        ("server", "calendar", "projects", "bookmarks", "sites", "account-limits")
+        ("server", "projects", "bookmarks", "sites", "account-limits")
     ]},
 ]}
 
@@ -33,7 +33,9 @@ def _label(value, limit=36):
     value.encode("utf-8")
 
 
-def validate(value):
+def validate(value, *, stored=False):
+    # Accept the retired widget only when reading a pre-upgrade layout.
+    kinds = (*WIDGETS, "calendar") if stored else WIDGETS
     _expect(isinstance(value, dict) and set(value) == {"revision", "hidden", "pages"})
     _expect(type(value["revision"]) is int and 0 <= value["revision"] < 2**62)
     hidden, pages = value["hidden"], value["pages"]
@@ -50,7 +52,7 @@ def validate(value):
         _label(page["title"])
         _expect(isinstance(widgets, list) and len(widgets) <= 24)
         for w in widgets:
-            _expect(isinstance(w, dict) and w.get("kind") in WIDGETS and type(w.get("wide")) is bool)
+            _expect(isinstance(w, dict) and w.get("kind") in kinds and type(w.get("wide")) is bool)
             fields = {"kind", "wide"}
             if w["kind"] in ("note", "link"):
                 _label(w.get("title"))
@@ -64,6 +66,8 @@ def validate(value):
             _expect(set(w) == fields)
         fixed = [w["kind"] for w in widgets if w["kind"] not in ("note", "link")]
         _expect(len(set(fixed)) == len(fixed))
+        if stored:
+            page["widgets"] = [w for w in widgets if w["kind"] != "calendar"]
     return value
 
 
@@ -81,7 +85,7 @@ class LayoutStore:
     @staticmethod
     def _read(db, owner):
         row = db.execute("SELECT body FROM layouts WHERE owner=?", (owner,)).fetchone()
-        return validate(json.loads(row[0])) if row else json.loads(json.dumps(DEFAULT))
+        return validate(json.loads(row[0]), stored=True) if row else json.loads(json.dumps(DEFAULT))
 
     def read(self, owner):
         with closing(sqlite3.connect(self.path)) as db:

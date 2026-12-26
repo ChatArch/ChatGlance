@@ -7,7 +7,8 @@ from chatglance import reset_control as api
 
 def test_original_status_refresh_http_success_and_csrf_one_use(control,monkeypatch):
  server,store,base=control;calls=[]
- def read(profile,policy,home):
+ def read(profile,policy,home,*,public_reset):
+  assert public_reset
   calls.append(profile);return {'profile':profile,'status':'ok','observed_at':'2027-01-01T01:00:00+00:00','windows':[]}
  monkeypatch.setattr(api,'read_status_account',read)
  code,html,_=request(base);token=re.search(r'<form id="status-refresh".*?name="csrf" value="([^"]+)"',html).group(1)

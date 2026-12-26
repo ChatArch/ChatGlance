@@ -102,7 +102,7 @@ def _remote_authenticator(url, authority=None):
     return authenticate
 
 
-def read_status_account(profile, policy, home):
+def read_status_account(profile, policy, home, *, public_reset=True):
     """Read the exact managed account; never evaluate an executing action."""
     from .codex_collector import _managed_client_options, fetch_public_codex_reset
     from .codex_resets import scan_profile
@@ -111,7 +111,7 @@ def read_status_account(profile, policy, home):
     if options.get("token_service") != "CRS":
         raise ControlError("账号映射不可用", 503)
     forecast = (fetch_public_codex_reset(3).get("forecast")
-                if policy.skip_if_forecast_24h_above is not None else None)
+                if public_reset and policy.skip_if_forecast_24h_above is not None else None)
     return scan_profile(profile, policy=policy, execute=False, home=home,
                         timeout=8, forecast=forecast, **options)
 
@@ -163,7 +163,9 @@ class ControlApp:
             or origin.fragment
         ):
             raise ControlError("需要不含路径的 HTTPS 公共 origin")
+        from .workbench_mode import workbench_enabled
         self.runtime_home = Path(runtime_home)
+        self.workbench = workbench_enabled(self.runtime_home)
         self.public_origin = public_origin
         self.home = home
         self.store = EnvStore(get_paths(home).envs_dir)
@@ -270,7 +272,7 @@ class ControlApp:
             return {"state": "busy", "error": "此账号已在刷新", "csrf": self.token(cookie)}
         try:
             path = self._status_path(profile)  # path safety before remote reads
-            row = read_status_account(profile, policies[profile], self.home)
+            row = read_status_account(profile, policies[profile], self.home, public_reset=not self.workbench)
             if (not isinstance(row, dict) or row.get("profile") != profile
                     or row.get("status") != "ok" or not _epoch(row.get("observed_at"))):
                 raise ValueError("status unavailable")
@@ -327,6 +329,9 @@ class ControlApp:
         # snapshot. Opening the page must never create a later, display-only
         # decision that disagrees with that refresh or implies a new redemption.
         now = _epoch(account.get("observed_at")) or time.time()
+        # A pre-upgrade snapshot must not imply a public forecast is still available.
+        if self.workbench and isinstance(account.get("auto_reset"), dict):
+            account = {**account, "auto_reset": {**account["auto_reset"], "forecast": None}}
         report = diagnose(account, policies[profile], execute_enabled=True, now=now)
         auto = (
             account.get("auto_reset")
@@ -344,6 +349,7 @@ class ControlApp:
             revision,
             overridden=POLICIES in os.environ,
             refresh_token=self.token(cookie),
+            workbench=self.workbench,
         )
 
     @_subscription_guard
@@ -422,7 +428,7 @@ class ControlApp:
         if not force and not policy.enabled:
             return {"state": "unmet", "reason": "disabled", "checked_at": _iso_time()}
         forecast = (fetch_public_codex_reset(3).get("forecast")
-                    if not force and policy.skip_if_forecast_24h_above is not None else None)
+                    if not self.workbench and not force and policy.skip_if_forecast_24h_above is not None else None)
         if force:
             row = force_profile(values["profile"], policy=policy,
                                 home=self.home, timeout=8, **options)

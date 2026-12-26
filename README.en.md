@@ -23,7 +23,7 @@ ChatGlance collects project, server, site and subscription snapshots for a perso
 Use Python 3.10 or newer in the main site's environment. Choose `ChatGlance[web]` for the workbench alone. The following command also installs ChatServe 0.2.2 or a compatible later 0.2.x release for read-only Server access.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.8'
+python -m pip install 'ChatGlance[web,server]==0.5.9'
 chatglance --version
 chatglance --tree
 ```
@@ -39,7 +39,7 @@ Configure ChatEnv, `config/workbench.json` and allowed origins using the [workbe
 
 ## Reset decisions and manual controls
 
-Subscription cards collapse reset information by default. Forecast details live only in the centered, host-themed popup. Each account has one independent automatic-reset switch, included in the execution checklist and paused/waiting/ready summary. Enabling requires explicit confirmation. The authenticated control popup has separate check-and-use and force-one-card buttons; force requires its own confirmation and does not change automatic policy. See [reset controls](docs/reset-controls.md) for security boundaries.
+Subscription cards collapse reset information by default. The workbench retains account reset times and controls but removes the reset calendar and public feed in 0.5.9. Existing layouts preserve other widgets. Any policy requiring a forecast continues to block automatic and checked credit use without one. Legacy Go sites retain their calendar. Each account has one independent automatic-reset switch, included in the execution checklist and paused/waiting/ready summary. Enabling requires explicit confirmation. The authenticated control popup has separate check-and-use and force-one-card buttons; force requires its own confirmation and does not change automatic policy. See [reset controls](docs/reset-controls.md) for security boundaries.
 
 ## Browser credit cards
 
@@ -173,7 +173,7 @@ The command reuses reviewed inventories, existing ChatEnv/snapshot account profi
 
 Failed pages keep their old artifacts while successful pages continue. Partial/cached results exit nonzero. Use `--no-restart` for external lifecycle ownership and `--json-output` for automation with the same `run_id`. Newly offline servers publish truthful current status by default and retain marked last-good hardware only when identity matches; use `--no-allow-offline-regression` for the legacy whole-page gate. Project refresh reuses CLI evidence only for the same released version, package identity, and entrypoints; `--actual-cli-tree` explicitly re-probes published packages.
 
-Both manual and scheduled refreshes call the installed CLI directly. A scheduled `account-limits` run reads usage, credits, and forecast, then evaluates and may redeem at most one card in that same refresh; there is no separate dynamic redemption timer. The control popup reports that scheduled result and timestamp only—opening or reloading it never reevaluates or redeems. Manual refresh neither changes automatic-reset policies nor consumes cards. CRS-managed mode renews upstream OAuth on the service; legacy local Codex mode retains the standard ChatCRS/ChatEnv token lifecycle.
+Both manual and scheduled refreshes call the installed CLI directly. A scheduled `account-limits` run reads usage and credits, then evaluates and may redeem at most one card in that same refresh; there is no separate dynamic redemption timer. The control popup reports that scheduled result and timestamp only—opening or reloading it never reevaluates or redeems. Manual refresh neither changes automatic-reset policies nor consumes cards. CRS-managed mode renews upstream OAuth on the service; legacy local Codex mode retains the standard ChatCRS/ChatEnv token lifecycle.
 
 ```bash
 chatglance refresh --scheduled --runtime-home "$HOME/.chatarch/glance" --json-output

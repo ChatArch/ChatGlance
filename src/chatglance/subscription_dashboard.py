@@ -28,18 +28,6 @@ def _icon(name: str) -> str:
     return f'<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="{_ICONS[name]}"/></svg>'
 
 
-def _reset_status(reset: dict) -> str:
-    if reset["status"] == "skipped":
-        return ""
-    success = local_time(reset["last_successful_at"])
-    stamp = f"上次成功 {success:%Y-%m-%d %H:%M}" if success else "暂无成功记录"
-    if reset["status"] == "ok" and not reset["using_last_known_values"]:
-        return f'<p class="sub-calendar limit-muted">公开重置记录 · {stamp}（北京时间）</p>' if success else ""
-    note = "显示历史值" if reset["using_last_known_values"] else "暂不可用"
-    return (f'<p class="sub-calendar sub-warning" role="status">公开重置记录{note} · {stamp}（北京时间）。'
-            '下次定时采集会重新查询，账号额度单独更新。</p>')
-
-
 def _traffic(resource: dict) -> str:
     statuses = {"ok": "已更新", "empty": "未查到有效流量包", "permission_denied": "权限不足",
                 "auth_error": "凭据错误", "network_error": "网络错误", "invalid_data": "数据异常"}
@@ -147,9 +135,8 @@ def render_dashboard(data: dict) -> str:
     if count:
         tools = (f'<div class="sub-account-tools"><span class="sub-note">{count} 个账号</span>'
                  '<button type="button" data-sub-attention hidden aria-pressed="false">只看异常</button></div>')
-        calendar = _reset_status(normalized["codex_reset"]) if normalized["codex"] else ""
         accounts = render_accounts(normalized, allow_controls=True, google=google)
-        section("accounts", "订阅账号" if google else "Codex 账号", accounts + calendar, tools)
+        section("accounts", "订阅账号" if google else "Codex 账号", accounts, tools)
     if gemini.TYPE in resources:
         models = render_gemini(resources[gemini.TYPE], now=now, compact=True)
         tools = (f'<label class="sub-search">{_icon("search")}<input type="search" data-sub-model '
@@ -181,10 +168,12 @@ def render_dashboard(data: dict) -> str:
       <button type="button" aria-label="关闭刷新说明" popovertarget="sub-refresh-scope" popovertargetaction="hide">×</button>
     </header>
     <p><strong>页面自动更新</strong> 本页可见时每分钟读取最新结果，回到本页时也会更新。各项采集时间见对应卡片或账号。</p>
-    <p><strong>服务端</strong> 按计划采集 Codex 额度、重置卡、公开重置记录和网络流量。快照生成于 {full_time}（北京时间）。</p>
+    <p><strong>服务端</strong> 按计划采集 Codex 额度、重置卡和网络流量。快照生成于 {full_time}（北京时间）。</p>
     {_google_help(google)}
-    <p><strong>ChatBrowser</strong> 每天北京时间 09:00 采集已配置的赠金和免费模型限额。
-      遇到临时错误，首次失败后第 5 和第 30 分钟各自动重试一次。</p>
+    <p><strong>ChatBrowser</strong> 每天北京时间 09:00 采集已授权的赠金和免费模型限额。
+      0.2.3 及以上版本还会每小时检查 AI Studio 免费限额。旧版本沿用每日计划。</p>
+    <p>临时错误在首次失败后第 5 和第 30 分钟补采。自 0.2.3 起，AI Studio 跳转至地区说明页时也会补采。
+      免费限额和 Gemini Ultra 赠金补采仍失败时，每小时复查。实际时间以扩展为准。</p>
     <p>刷新按钮只触发服务端采集，浏览器来源只重读已保存的结果。页面自动更新和手动刷新均不消耗重置卡、领取赠金或充值。</p>
   </div>
   {''.join(sections) or empty}
