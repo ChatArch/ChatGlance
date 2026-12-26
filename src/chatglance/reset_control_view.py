@@ -60,7 +60,7 @@ MANUAL_SCRIPT = """(() => {
   };
   async function submitCredit(event, force = false) {
     event.preventDefault();
-    if (button.disabled || forceButton.disabled) return;
+    if (forceButton.disabled || (!force && button.disabled)) return;
     const warning = force
       ? '强制消耗一张重置卡，跳过自动开关、额度、剩余时间、预测和冷却等业务条件；结果不明时不能重试。确定继续？'
       : '重新检查当前账号，条件全部满足时最多使用一张重置卡。确定继续？';
@@ -101,7 +101,7 @@ MANUAL_SCRIPT = """(() => {
   }
   form.addEventListener('submit', event => submitCredit(event));
   forceButton.addEventListener('click', event => submitCredit(event, true));
-  button.disabled = false;
+  if (!button.hasAttribute("data-forecast-blocked")) button.disabled = false;
   forceButton.disabled = false;
 })();"""
 _MANUAL_HASH = base64.b64encode(hashlib.sha256(MANUAL_SCRIPT.encode()).digest()).decode()
@@ -202,7 +202,7 @@ def _display_value(check, report):
     return value
 
 
-def render_control_page(report, token, revision, *, overridden=False, refresh_token=None):
+def render_control_page(report, token, revision, *, overridden=False, refresh_token=None, workbench=False):
     profile, controls = report["profile"], report["controls"]
     paused = []
 
@@ -235,9 +235,21 @@ def render_control_page(report, token, revision, *, overridden=False, refresh_to
         forms.append(f'<form class="gate-row" data-check="{scope}" data-state="{gate_state}" method="post" action="toggle">{hidden}'
                      f'<input type="hidden" name="scope" value="{scope}"><input type="hidden" name="enabled" value="{"false" if active else "true"}">{content}</form>')
     labels = {"pass": "通过", "fail": "未通过", "unknown": "未通过", "inactive": "不适用", "guarded": "已阻断"}
+    forecast_html = ""
+    blocked = ""
+    threshold = report.get("forecast_threshold")
+    if not workbench:
+        forecast_html = render_forecast(report.get("forecast"), threshold)
+    elif threshold is not None:
+        blocked = " data-forecast-blocked"
+        forecast_html = (
+            f'<p class="warning" role="status">此账号保留了 24 小时预测阈值（{threshold:g}%）。'
+            '工作台已停止获取预测，自动用卡和“检查并用卡”均已阻止。</p>'
+        )
     visible_checks = [
         check for check in report.get("checks", [])
         if check.get("key") != "snapshot_freshness"
+        and not (workbench and check.get("key") in {"forecast_freshness", "forecast_probability"})
     ]
     rows = "".join(
         f'<details class="decision-row" data-check="{_e(check["key"])}" data-state="{_e("fail" if check["state"] == "unknown" else check["state"])}">'
@@ -249,15 +261,15 @@ def render_control_page(report, token, revision, *, overridden=False, refresh_to
     observed = source_time(refreshed.get("checked_at") or report.get("observed_at")).replace("（北京时间）", "")
     planned = source_time(refreshed.get("planned_at") or report.get("observed_at")).replace("（北京时间）", "")
     return f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>自动用卡设置</title>
-<style>{FORECAST_CSS}{CONTROL_CSS}</style></head><body>
+<style>{"" if workbench else FORECAST_CSS}{CONTROL_CSS}</style></head><body>
 <header class="heading"><h1>{_e(profile)}</h1><div class="meta"><span id="status-updated">最近状态刷新 {_e(observed)}</span><br><span>上次计划检查 {_e(planned)}</span></div></header>
 <section class="automation-status {state}" data-automation="{state}" role="status"><strong>{title}</strong><p class="meta">{_e(detail)}</p></section>
-{render_forecast(report.get("forecast"), report.get("forecast_threshold"))}
+{forecast_html}
 <p class="checklist-title">执行清单 <span class="meta">· 点击条件查看要求</span></p>
 <section class="execution-checks" aria-label="自动用卡执行清单">{"".join(forms)}{rows}</section>
 <section class="manual-credit" aria-label="手动检查并用卡"><form id="manual-credit" method="post" action="use-credit">
 <input type="hidden" name="profile" value="{_e(profile)}"><input type="hidden" name="csrf" value="{_e(token)}">
-<button type="submit" disabled>检查并用卡</button><button id="force-credit" type="button" disabled>强制用一张卡</button></form>
+<button type="submit" disabled{blocked}>检查并用卡</button><button id="force-credit" type="button" disabled>强制用一张卡</button></form>
 <p class="meta">普通检查遵守自动条件；强制用卡跳过业务条件，但仍要求确切有效卡及去重保护。结果不明时不要重试。</p>
 <p id="manual-status" role="status" aria-live="polite">尚未手动检查</p></section>
 <footer class="footer">自动用卡只会在一次计划刷新内：先读取额度和卡片，再在同一次刷新中判断并最多消费一次。查看或刷新本小窗不会兑换。<form id="status-refresh" action="refresh-status" method="post"><input type="hidden" name="profile" value="{_e(profile)}"><input type="hidden" name="csrf" value="{_e(refresh_token or token)}"><button type="button" id="status-refresh-button" data-state="idle" aria-busy="false">刷新状态</button><span id="status-refresh-result" role="status" aria-live="polite">{_e('状态刷新成功 · ' + observed) if refreshed.get('checked_at') else ''}</span></form></footer>

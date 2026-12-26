@@ -37,8 +37,13 @@ def test_accounts_keep_policy_and_private_history_without_go(workbench, monkeypa
     config = workbench / "config/workbench.json"
     config.write_text('{"enabled":true,"refresh_pages":["account-limits","sites"]}')
     scheduled = mode == "scheduled"
-    result = refresh.refresh_runtime(workbench, scheduled=scheduled, source=mode, profiles=["work"],
-                                     collection=refresh.CollectionOptions(no_public_reset=True))
+    monkeypatch.setattr("chatglance.codex_collector.fetch_public_codex_reset",
+                        lambda *a: pytest.fail("workbench consulted public reset source"))
+    result = refresh.refresh_runtime(workbench, scheduled=scheduled, source=mode, profiles=["work"])
+    saved = json.loads((workbench / "data/account-limits.json").read_text())
+    assert saved["codex_reset"]["status"] == "skipped"
+    assert saved["resources"][0]["sections"] == ["usage_cards"]
+    assert all("calendar_status" not in row and "calendar_cached" not in row for row in result["pages"])
     assert result["ok"] and result["published"] and not result["restarted"]
     assert result["reset_execution"] == scheduled and len(client.posts) == int(scheduled)
     record = show_refresh_run(workbench, result["run_id"])
@@ -53,6 +58,20 @@ def test_accounts_keep_policy_and_private_history_without_go(workbench, monkeypa
         assert yaml.safe_load((workbench / "data" / page).read_text())["columns"]
         for name in (snapshot, page):
             assert (workbench / "data" / name).stat().st_mode & 0o777 == 0o600
+
+
+def test_workbench_skipped_forecast_still_vetoes_scheduled_credit(workbench, monkeypatch):
+    client = FakeClient()
+    monkeypatch.setattr(codex_resets.CodexClient, "from_profile", lambda *a, **kw: client)
+    monkeypatch.setattr(codex_resets.time, "time", lambda: NOW)
+    monkeypatch.setenv("CHATGLANCE_ACCOUNT_LIMITS_RESET_POLICIES",
+                       '{"work":{"enabled":true,"skip_if_forecast_24h_above":70}}')
+    monkeypatch.setattr("chatglance.codex_collector.fetch_public_codex_reset",
+                        lambda *a: pytest.fail("workbench consulted public reset source"))
+    result = refresh.refresh_runtime(workbench, pages=["account-limits"], scheduled=True, profiles=["work"])
+    assert result["published"] and not client.posts
+    saved = json.loads((workbench / "data/account-limits.json").read_text())
+    assert saved["codex"][0]["auto_reset"]["reason"] == "forecast_unavailable"
 
 
 def test_existing_commands_skip_go_and_preserve_legacy_config(workbench, monkeypatch):

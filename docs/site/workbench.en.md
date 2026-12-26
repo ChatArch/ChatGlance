@@ -7,7 +7,7 @@ The optional Python workbench serves the main site from snapshots. Guests can se
 Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install `ChatGlance[web]` and remove `server` from `modules`.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.8'
+python -m pip install 'ChatGlance[web,server]==0.5.9'
 chatglance --version
 chatglance --tree
 ```
@@ -80,9 +80,12 @@ Switching categories, searching and opening details work locally. They do not tr
 
 The page reads the latest results every minute while visible and when you return to it. The server timestamp at the top shows when the server generated its snapshot. Completed refresh notices briefly replace the time, then the current timestamp returns. The page keeps your filters and expanded rows when a job finishes. Open the refresh explanation beside it to see how each source updates. Times use Beijing time. Balance and expiry dates come from the provider.
 
-- The server checks Codex accounts, reset cards, public reset records, XMRth and Alibaba Cloud traffic on its schedule. Expand an account to compare the latest attempt, last successful reading and reset card check. Each source can update independently. Historical values come from earlier successful checks.
-- With Chrome running and site permissions granted, ChatBrowser checks grants and free model limits daily at 09:00 Beijing time. For timeouts, network errors, browser errors or temporarily unverifiable data, it retries up to twice, 5 and 30 minutes after the first failure. Missed retries coalesce when Chrome wakes up. The next daily check takes precedence. If a session expires, sign in again in the Chrome profile running ChatBrowser. For mismatches or missing permissions, verify the account, project and site access.
+- The server checks Codex accounts, reset cards, XMRth and Alibaba Cloud traffic on its schedule. Expand an account to compare the latest attempt, last successful reading and reset card check. Each source can update independently. Historical values come from earlier successful checks.
+- Chrome must be running, signed in and authorized for each site. ChatBrowser checks grants and free model quotas daily at 09:00 Beijing time. Starting in 0.2.3, it also checks AI Studio free quotas hourly. Earlier extensions keep the daily schedule.
+- For temporary failures, ChatBrowser retries 5 and 30 minutes after the first failure. Version 0.2.3 also retries AI Studio availability redirects. If retries fail, it rechecks AI Studio free quotas and Gemini Ultra grants hourly until recovery. Successful grant checks return to the daily schedule. Check the extension for timing. For sign-in, identity or permission errors, verify the account, project and site access.
 - The refresh button starts server collection. Browser sources use the results already saved by ChatBrowser. Page updates and manual refreshes never redeem reset cards, apply grants or add prepaid funds. Independently scheduled server jobs continue to follow existing automatic reset policies.
+
+The workbench retires the reset calendar in 0.5.9. Saved layouts omit that widget and preserve all others. Each account still shows its own reset times, credits and policy settings. Workbench refreshes and controls no longer contact the public reset feed. If a policy requires a forecast, automatic use and checked redemption stay blocked without one. The control panel lists the threshold and reason. Legacy Go mode retains its calendar.
 
 ## Google AI
 
@@ -96,7 +99,7 @@ You can give the original account a short `label`. Add each additional account w
 
 ## Gemini API free tier
 
-ChatBrowser 0.2.2 and later report redirects to the AI Studio availability page separately. The workbench dates the last observation and marks current usage as unknown. Once access returns, refresh from the extension or wait for the next daily check.
+ChatBrowser 0.2.2 and later report redirects to the AI Studio availability page separately. The workbench dates the last observation and marks current usage as unknown. Once access returns, refresh from the extension or wait for the next scheduled check.
 
 Bind a free project in ChatBrowser on the main workbench host. Allow access to Google AI Studio and sync once. Verify that `private/gemini-api-free/free.browser.json` exists. Append `- {id: free, type: gemini-api-free, enabled: true}` to `sources` in `config/resource-subscriptions.yml`. Omit keys, project IDs and account details. Open the signed-in subscriptions page to read the local observation. Use `enabled: false` to remove the card.
 

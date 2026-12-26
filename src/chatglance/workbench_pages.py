@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import gemini, google_ai, xmrth
-from .account_limits import _home_reset_calendar_html
 from .page_modules import MODULES
 from .project_catalog import load_catalog
 from .project_identity import repository_owner
@@ -27,8 +26,6 @@ def _snapshot(root: Path, key: str) -> Path:
 
 
 def _accounts(root: Path) -> dict:
-    # Both consumers normalize the raw payload. Re-normalizing an already
-    # normalized snapshot can discard the original reset event labels.
     data = json.loads(_snapshot(root, "account-limits").read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError("account-limits JSON must be an object")
@@ -104,24 +101,3 @@ def content(root: Path, key: str, *, authenticated: bool) -> str:
     from .subscription_dashboard import render_dashboard
 
     return render_dashboard(subscription_snapshot(root))
-
-
-def calendar_widget(root: Path) -> str:
-    """Render the signed-in home calendar, retaining the private reset legend."""
-    try:
-        markers = _home_reset_calendar_html(_accounts(root))
-    except (OSError, ValueError, TypeError):
-        # The calendar remains usable if the first collection has not finished.
-        markers = _home_reset_calendar_html({})
-    return (
-        '<section class="work-calendar codex-reset-native-calendar" aria-label="重置日历">'
-        '<div class="work-calendar-head"><strong data-month aria-live="polite"></strong>'
-        '<button type="button" data-step="-1" aria-label="上个月">‹</button>'
-        '<button type="button" data-step="0">今天</button>'
-        '<button type="button" data-step="1" aria-label="下个月">›</button></div>'
-        '<div class="work-calendar-week" aria-hidden="true">'
-        + "".join(f"<span>{day}</span>" for day in "一二三四五六日")
-        + '</div><div class="work-calendar-days"></div>'
-        + markers
-        + '<output aria-live="polite"></output></section>'
-    )

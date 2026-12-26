@@ -18,7 +18,7 @@ Candidate glance.yml / page fragments ── Glance config:validate ──► op
 | Projects | GitHub metadata, public allowlist, category/version, structural CLI/Env descriptions | Session decisions, authenticated columns at the same `/projects` path, private API isolation |
 | Servers | Read-only snapshots for explicit aliases, `server-stats` disks | SSH credentials, permissions, deployment and uptime |
 | Websites | Reviewed list, SVG covers, optional monitoring status | URL availability, assets and external network access |
-| Accounts | Redacted quota/reset calendar, manual toggles and scheduled decisions | Existing authentication, per-account policies and authorized consumption |
+| Accounts | Redacted quotas, reset times and credits, manual toggles and scheduled decisions | Existing authentication, per-account policies and authorized consumption |
 
 ## The single-origin dependency is essential
 

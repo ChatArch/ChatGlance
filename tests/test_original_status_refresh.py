@@ -33,7 +33,8 @@ def test_background_run_cannot_make_untouched_page_button_spin(tmp_path,monkeypa
 
 def test_original_click_reads_only_selected_account_and_advances_real_status_time(app,monkeypatch):
  calls=[]
- def read(profile,policy,home):
+ def read(profile,policy,home,*,public_reset):
+  assert public_reset
   calls.append(profile);return {'profile':profile,'status':'ok','observed_at':NEW,'windows':[],'reset_credits':{'status':'ok','available_count':2},'auto_reset':{'execute':False}}
  monkeypatch.setattr(api,'read_status_account',read,raising=False);before=(app.runtime_home/'data/account-limits.json').read_bytes()
  result=app.refresh_status({'profile':'demo','csrf':app.token(COOKIE)},COOKIE,ORIGIN)
@@ -43,7 +44,7 @@ def test_original_click_reads_only_selected_account_and_advances_real_status_tim
  assert app.account('demo')['status_refresh']['planned_at']==OLD
 
 def test_failed_refresh_preserves_previous_status_and_returns_new_csrf(app,monkeypatch):
- monkeypatch.setattr(api,'read_status_account',lambda *a:{'profile':'demo','status':'error','observed_at':NEW,'error':'secret-canary'},raising=False)
+ monkeypatch.setattr(api,'read_status_account',lambda *a,**kw:{'profile':'demo','status':'error','observed_at':NEW,'error':'secret-canary'},raising=False)
  result=app.refresh_status({'profile':'demo','csrf':app.token(COOKIE)},COOKIE,ORIGIN)
  assert result['state']=='error' and result['csrf'] and 'secret-canary' not in json.dumps(result)
  assert app.account('demo')['observed_at']==OLD

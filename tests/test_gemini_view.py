@@ -111,4 +111,5 @@ def test_availability_redirect_dates_history_without_promising_transient_retries
     html = render_gemini(snapshot, now=NOW, compact=True)
     assert 'data-sync="availability_redirect"' in html and '地区可用性说明页' in html
     assert "当前额度未知" in html and "2028-02-29 00:05 的历史读数" in html and FEATURED[0] in html
-    assert "每天 09:00" in html and "第 5" not in html
+    assert "0.2.3" in html and "第 5 和第 30 分钟" in html and "每小时复查" in html
+    assert "旧版本按每日计划" in html

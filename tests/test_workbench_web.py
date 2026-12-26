@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import html
 import json
 import re
+import sqlite3
 
 import pytest
 
@@ -81,6 +82,29 @@ def test_summary_uses_names_for_configured_resources_only(root):
     ]
 
 
+def test_existing_layout_filters_retired_calendar_and_preserves_revision(root):
+    store = LayoutStore(root)
+    layout = store.read("owner")
+    assert all(w["kind"] != "calendar" for w in layout["pages"][0]["widgets"])
+    layout["revision"] = 7
+    layout["hidden"] = ["server"]
+    layout["pages"].append({"id": "personal", "title": "Test", "widgets": [
+        {"kind": "note", "wide": True, "title": "Title", "text": "calendar"},
+    ]})
+    saved = json.loads(json.dumps(layout))
+    for page in saved["pages"]:
+        page["widgets"].insert(0, {"kind": "calendar", "wide": True})
+    from contextlib import closing
+    with closing(sqlite3.connect(store.path)) as db:
+        db.execute("INSERT INTO layouts VALUES (?,?)", ("owner", json.dumps(saved)))
+        db.commit()
+        assert store.read("owner") == layout
+        assert json.loads(db.execute("SELECT body FROM layouts").fetchone()[0]) == saved
+    assert store.write("owner", layout) == {**layout, "revision": 8}
+    with pytest.raises(Conflict):
+        store.write("owner", layout)
+
+
 def test_layout_isolation_and_competing_writes(root):
     store = LayoutStore(root)
     initial = store.read("first")
@@ -107,7 +131,7 @@ def test_layout_isolation_and_competing_writes(root):
     dict(kind="link", wide=False, title="credentials", url="https://guest@example.org/"),
     dict(kind="link", wide=False, title="local", url="https://127.0.0.1/"),
     dict(kind="note", wide=True, title="long", text="a" * 1601),
-    dict(kind="calendar", wide=1), dict(kind="server", wide=False, owner="other"),
+    dict(kind="calendar", wide=False), dict(kind="server", wide=False, owner="other"),
     dict(kind="unknown", wide=False),
 ])
 def test_layout_rejects_untrusted_widget_fields(widget):
@@ -345,3 +369,12 @@ def test_project_catalog_is_read_from_config_on_each_view(client, root):
     login(client)
     assert "渲染库" in client.get("/projects").text
     assert "渲染库" not in client.get(PUBLIC + "/projects").text
+
+
+def test_workbench_removes_calendar_assets_and_editor_choice(client):
+    login(client)
+    for path in ("/", "/settings", "/account-limits", "/workbench-assets/app.js", "/workbench-assets/pages.css"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert "calendar" not in response.text and "重置日历" not in response.text
+    assert client.get("/workbench-assets/calendar.js").status_code == 404

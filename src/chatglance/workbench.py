@@ -27,7 +27,7 @@ from .portable import bridge_environment
 from .reset_control import validated_private_host
 from .workbench_data import bookmarks, summary
 from .workbench_mode import check_workbench_storage, workbench_config
-from .workbench_pages import calendar_widget, content
+from .workbench_pages import content
 
 ASSETS = Path(__file__).parent / "resources/workbench"
 
@@ -135,11 +135,9 @@ def _site(home, root, config, auth, username, layouts):
                     summary={} if page else summary(root, allowed, private),
                     bookmarks=bookmarks(config, private), version=__version__ if private else None)
         body = fragment(key, private) if page else ""
-        calendar = (calendar_widget(root) if private and "account-limits" in modules
-                    and not page and (custom or key == "home") else "")
         return HTMLResponse(template.substitute(
             payload=escape(json.dumps(data, ensure_ascii=False), quote=False),
-            fragment=body, calendar=calendar,
+            fragment=body,
         ))
 
     @app.get("/")

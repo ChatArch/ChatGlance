@@ -4,14 +4,13 @@
   const state = JSON.parse($('#bootstrap').content.textContent);
   const {signedIn, key, modules, custom, summary, bookmarks, layout} = state;
   const titles = {home:'工作台',server:'Server',projects:'项目',sites:'网站服务','account-limits':'订阅详情',
-    settings:'工作台设置',calendar:'重置日历',bookmarks:'常用链接',link:'快捷链接',note:'便签'};
+    settings:'工作台设置',bookmarks:'常用链接',link:'快捷链接',note:'便签'};
   const paths = {
     home:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
     server:'M3 4h18v6H3zM3 14h18v6H3zM7 7h.1M7 17h.1',
     projects:'M4 3h13v18H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M2 17h15M7 3v8l3-2 3 2V3M20 6v13',
     sites:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
     'account-limits':'M4 4h14v4H4a2 2 0 0 1 0-4M2 6v12q0 2 2 2h17V8h-3m3 4h-5v4h5',
-    calendar:'M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M8 14h1m5 0h1M8 17h1',
     plus:'M5 12h14M12 5v14', close:'M6 6l12 12M18 6 6 18',
     note:'M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h4',
     link:'M13 5h6v6M19 5 9 15M10 5H4v15h15v-6',
@@ -71,7 +70,6 @@
   const items = rows => '<div class="shortcut">'+rows.map((r,i)=>outside(r.url,'<span class="badge b'+(i%4)+'">'+esc((r.title||r.name).slice(0,1).toUpperCase())+'</span><span>'+esc(r.title||r.name)+'</span>'+icon('link'))).join('')+'</div>';
   function widget(w) {
     const k=w.kind, data=summary[k], linked=modules.includes(k);
-    if(k==='calendar')return '<article class="tile calendar '+(w.wide?'wide':'')+'">'+$('#calendar').innerHTML+'</article>';
     let name = w.title||({server:'服务器概览',projects:'最近更新',bookmarks:signedIn?'常用链接':'快速访问'}[k]||titles[k]);
     let body='';
     if (k==='bookmarks') body=items(bookmarks);
@@ -90,7 +88,7 @@
       (linked?'<a href="'+url(k)+'">'+esc(name)+icon('arrow')+'</a>':'<strong>'+esc(name)+'</strong>')+
       (data?.stamp?'<time title="'+esc(data.stamp)+'">'+stamp(data.stamp)+'</time>':'')+'</div>'+body+'</article>';
   }
-  function available(k) {return k==='calendar'?modules.includes('account-limits'):modules.includes(k)||['bookmarks','note','link'].includes(k)}
+  function available(k) {return modules.includes(k)||['bookmarks','note','link'].includes(k)}
   function settings(){
     return '<article class="tile wide"><h2>导航栏</h2><p>选择侧栏显示的模块。隐藏入口后，已有组件和访问权限保持不变。</p>'+
      modules.map(k=>'<label class="setting">'+icon(k)+'<strong>'+titles[k]+'</strong><span>'+url(k)+'</span><input type="checkbox" value="'+k+'" '+(visible.includes(k)?'checked':'')+'></label>').join('')+
@@ -147,7 +145,7 @@
   let draft, isNew;
   function editor() {
     const entries=draft.widgets;
-    const choices=[...modules,'calendar','bookmarks','note','link'].filter(k=>available(k)&&
+    const choices=[...modules,'bookmarks','note','link'].filter(k=>available(k)&&
       (['note','link'].includes(k)||!entries.some(w=>w.kind===k)));
     openDialog(isNew?'新建页面':'编辑页面',
       '<label>页面名称<input id="name" maxlength="36" value="'+esc(draft.title)+'" placeholder="例如 开发看板"></label>'+

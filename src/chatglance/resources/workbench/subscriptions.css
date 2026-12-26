@@ -67,7 +67,7 @@
 #subscription-dashboard #sub-refresh-scope p { margin-top: 10px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 #subscription-dashboard #sub-refresh-scope strong { color: var(--ink); }
 #subscription-dashboard .sub-observation { display: block; color: var(--muted); font-size: 12px; }
-#subscription-dashboard .sub-calendar { font-size: 12px; margin-top: 9px; }
+
 #subscription-dashboard .sub-warning { color: var(--caution); }
 #subscription-dashboard .sub-section { margin-top: 30px; }
 #subscription-dashboard .sub-head { margin-bottom: 13px; min-height: 28px; }

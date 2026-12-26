@@ -219,11 +219,12 @@ def _collect_page(key: str, root: Path, stage: Path, *, profiles: Sequence[str] 
         # This file belongs to one runtime. Named instances never inherit the
         # main runtime's cloud source or any default ChatGlance profile flag.
         resource_sources = [] if instance else load_resource_config(root / "config/resource-subscriptions.yml")
-        if any(s["enabled"] and s["type"] == xmrth.TYPE for s in resource_sources) and not workbench_enabled(root):
+        workbench = instance is None and workbench_enabled(root)
+        if any(s["enabled"] and s["type"] == xmrth.TYPE for s in resource_sources) and not workbench:
             raise RefreshError("ChatClash subscription requires the signed-in workbench")
-        if any(s["enabled"] and s["type"] in (gemini.TYPE, gemini.ULTRA_TYPE) for s in resource_sources) and not workbench_enabled(root):
+        if any(s["enabled"] and s["type"] in (gemini.TYPE, gemini.ULTRA_TYPE) for s in resource_sources) and not workbench:
             raise RefreshError("Gemini requires the signed-in workbench")
-        if any(s["enabled"] and s["type"] == google_ai.TYPE for s in resource_sources) and not workbench_enabled(root):
+        if any(s["enabled"] and s["type"] == google_ai.TYPE for s in resource_sources) and not workbench:
             raise RefreshError("Google AI requires the signed-in workbench")
         bound_home = instance_home(root) if instance else None
         settings = collection_settings(home=bound_home, env_profile=instance.env_profile if instance else None)
@@ -236,7 +237,7 @@ def _collect_page(key: str, root: Path, stage: Path, *, profiles: Sequence[str] 
                 profiles=selected, output_path=stage / "account-limits.json",
                 history_path=previous_path if previous_path.exists() else None,
                 timeout=collection.account_timeout, reset_timeout=collection.reset_timeout,
-                no_public_reset=collection.no_public_reset, reset_base_url=collection.reset_base_url,
+                no_public_reset=workbench or collection.no_public_reset, reset_base_url=collection.reset_base_url,
                 execute_resets=scheduled and instance is None,
                 require_subscriptions=instance is not None,
                 **({"home": bound_home} if instance else {}),
@@ -546,7 +547,11 @@ def refresh_runtime(runtime_home: str | Path | None = None, pages: Sequence[str]
                             if not update.data.get("codex"):
                                 result["reset_execution"] = False
                             counts = {"profiles": len(update.data.get("codex", [])), "ok": status.get("ok_count", 0), "failed": status.get("failed_count", 0)}
-                            details = {"failed_profiles": status.get("failed_profiles", []), "calendar_status": update.data.get("codex_reset", {}).get("status"), "calendar_cached": bool(update.data.get("codex_reset", {}).get("using_last_known_values"))}
+                            details = {"failed_profiles": status.get("failed_profiles", [])}
+                            if workbench is None:
+                                calendar = update.data.get("codex_reset", {})
+                                details.update(calendar_status=calendar.get("status"),
+                                               calendar_cached=bool(calendar.get("using_last_known_values")))
                         rows.append({"page": key, "status": "partial" if update.partial else "ok", "generated_at": update.data.get("generated_at"), "counts": counts, **details})
                         updates.append(update)
                     except Exception as exc:

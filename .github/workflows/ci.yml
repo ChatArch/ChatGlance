@@ -42,7 +42,7 @@ jobs:
           from chatserve.snapshot import load_servers
           from fastapi.testclient import TestClient
 
-          for asset in ("index.html", "app.js", "app.css", "calendar.js", "pages.css", "landscape.svg", "logo.svg"):
+          for asset in ("index.html", "app.js", "app.css", "subscriptions.js", "pages.css", "landscape.svg", "logo.svg"):
               assert (ASSETS / asset).is_file(), asset
           PYTHON
       - run: chatglance --version
