@@ -2,6 +2,7 @@
 
 import json
 from io import BytesIO
+from email.message import Message
 import re
 import sqlite3
 import time
@@ -88,7 +89,8 @@ def request(app, path="/?profile=alpha", cookie=COOKIE, values=None, origin=ORIG
 def action(base, profile="alpha", **updates):
     status, body, _ = request(base, "/?profile=" + profile)
     assert status == 200
-    csrf = re.search(r'name="csrf" value="([^"]+)"', body).group(1)
+    form = re.search(r'<form id="manual-credit".*?</form>', body, re.S)[0]
+    csrf = re.search(r'name="csrf" value="([^"]+)"', form).group(1)
     return {"profile": profile, "csrf": csrf, "confirm": "use-one-credit", **updates}
 
 
@@ -194,7 +196,7 @@ def test_force_old_pending_or_unknown_status_never_archives(manual, ledger_statu
 def test_force_skips_resolved_cooldown_but_not_physical_credit(manual):
     app, accounts, _, _ = manual
     accounts["alpha"].available = 2
-    request(app, "/use-credit", values=action(app))
+    request(app, "/use-credit", values=force_action(app))
     assert len(accounts["alpha"].posts) == 1
     accounts["alpha"].used = 30
     accounts["alpha"].available = 1
@@ -277,158 +279,54 @@ def test_force_storage_failure_never_posts(manual, monkeypatch):
     assert not accounts["alpha"].posts
 
 
-def test_force_concurrent_normal_share_pending_barrier(manual):
+def test_old_condition_based_form_cannot_redeem_even_at_full_usage(manual):
     app, accounts, _, _ = manual
-    accounts["alpha"].uncertain = True
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(lambda values: request(app, "/use-credit", values=values),
-                                (action(app), force_action(app))))
-    assert len(accounts["alpha"].posts) == 1
-    assert {json.loads(body)["reason"] for _, body, _ in results} <= {"uncertain", "blocked_pending", "state_error", "busy"}
+    values = action(app)
+    for body in (values, dict(values, action="check"), dict(values, action="force")):
+        assert request(app, "/use-credit", values=body)[0] == 400
+    assert not accounts["alpha"].posts and not accounts["alpha"].gets
 
 
 @pytest.mark.parametrize("profile", ["alpha", "beta"])
-def test_manual_full_success_and_replay(manual, profile):
-    base, accounts, _, _ = manual
-    values = action(base, profile)
-    status, body, headers = request(base, "/use-credit", values=values)
-    assert status == 200 and headers["Content-Type"] == "application/json"
-    assert json.loads(body)["reason"] == "reset_verified"
-    assert len(accounts[profile].posts) == 1
-    status, body, _ = request(base, "/use-credit", values=values)
-    assert status == 403 and json.loads(body)["reason"] == "invalid_request"
-    assert len(accounts[profile].posts) == 1
+def test_binding_scopes_single_use_to_one_account_and_one_operation(manual, profile):
+    app, accounts, _, _ = manual
+    other = next(name for name in accounts if name != profile)
+    values = force_action(app, profile)
+    assert request(app, "/use-credit", values={**values, "profile": other})[0] == 403
+    assert request(app, "/use-credit", values=values)[0] == 403
+    status, body, _ = request(app, "/use-credit", values=force_action(app, profile))
+    assert status == 200 and json.loads(body)["state"] == "success"
+    assert not accounts[other].gets and len(accounts[profile].posts) == 1
 
 
-@pytest.mark.parametrize("profile", ["alpha", "beta"])
-def test_not_full_unavailable_card_and_remaining_time(manual, profile):
-    base, accounts, _, _ = manual
-    account = accounts[profile]
-    for attribute, value, expected in [
-        ("used", 99.99, "conditions_not_met"),
-        ("available", 0, "no_credit"),
-        ("seconds", 99999, "conditions_not_met"),
-    ]:
-        old = getattr(account, attribute)
-        setattr(account, attribute, value)
-        status, body, _ = request(base, "/use-credit", values=action(base, profile))
-        assert status == 200 and json.loads(body)["reason"] == expected
-        setattr(account, attribute, old)
-    assert not account.posts
+def test_binding_rechecked_when_mapping_changes(manual):
+    app, accounts, store, _ = manual
+    values = force_action(app)
+    current = store.load_active(ChatGlanceConfig)
+    current["CHATGLANCE_ACCOUNT_LIMITS_CRS_ACCOUNTS"] = '{"alpha":"beta"}'
+    store.save_active(ChatGlanceConfig, current)
+    assert request(app, "/use-credit", values=values)[0] == 403
+    assert not any(account.gets or account.posts for account in accounts.values())
 
 
 def test_count_without_exact_card_cannot_redeem(manual):
     base, accounts, _, _ = manual
     accounts["alpha"].reset_credits = lambda: {"available_count": 1, "credits": []}
-    status, body, _ = request(base, "/use-credit", values=action(base))
+    status, body, _ = request(base, "/use-credit", values=force_action(base))
     assert status == 200 and json.loads(body)["reason"] == "no_exact_credit"
     assert not accounts["alpha"].posts
-
-
-def test_workbench_skips_public_forecast_in_controls_and_preserves_guard(manual, monkeypatch):
-    old, accounts, store, policies = manual
-    policies["alpha"]["skip_if_forecast_24h_above"] = 70
-    current = store.load_active(ChatGlanceConfig)
-    current["CHATGLANCE_ACCOUNT_LIMITS_RESET_POLICIES"] = json.dumps(policies)
-    store.save_active(ChatGlanceConfig, current)
-    (old.runtime_home / "config").mkdir()
-    (old.runtime_home / "config/workbench.json").write_text('{"enabled":true}')
-    app = ControlApp(runtime_home=old.runtime_home, home=old.home, public_origin=ORIGIN,
-                     authenticate=old.authenticate)
-    monkeypatch.setattr("chatglance.codex_collector.fetch_public_codex_reset",
-                        lambda *a: pytest.fail("workbench consulted public reset source"))
-    result = app.refresh_status({"profile": "alpha", "csrf": app.token(COOKIE)}, COOKIE, ORIGIN)
-    assert result["state"] == "success" and not accounts["alpha"].posts
-    guarded = app.page("alpha", COOKIE)
-    assert "codexreset.org" not in guarded and "未来24小时重置预测" not in guarded
-    assert "已停止获取预测" in guarded and "70%" in guarded and 'data-automation="waiting"' in guarded
-    assert 'disabled data-forecast-blocked>检查并用卡' in guarded
-    regular = app.page("beta", COOKIE)
-    assert "已停止获取预测" not in regular and "codexreset.org" not in regular
-    assert 'data-check="forecast_probability"' not in regular
-    status, body, _ = request(app, "/use-credit", values=action(app))
-    assert status == 200 and json.loads(body)["reason"] == "forecast_unavailable"
-    assert store.load_active(ChatGlanceConfig) == current and not accounts["alpha"].posts
-
-
-def test_forecast_veto(manual, monkeypatch):
-    base, accounts, store, policies = manual
-    policies["alpha"]["skip_if_forecast_24h_above"] = 40
-    current = store.load_active(ChatGlanceConfig)
-    current["CHATGLANCE_ACCOUNT_LIMITS_RESET_POLICIES"] = json.dumps(policies)
-    store.save_active(ChatGlanceConfig, current)
-    import chatglance.codex_collector as collector
-    from chatglance.codex_forecast import PUBLIC_RESET_SOURCE
-    monkeypatch.setattr(collector, "fetch_public_codex_reset", lambda timeout: {"forecast": {
-        "source": PUBLIC_RESET_SOURCE, "horizon": "24h", "status": "ok",
-        "source_updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "probability_24h_percent": 90,
-    }})
-    status, body, _ = request(base, "/use-credit", values=action(base))
-    assert status == 200 and json.loads(body)["reason"] == "forecast_above_threshold"
-    assert not accounts["alpha"].posts
-
-
-def test_policy_is_reread_after_page_open(manual):
-    base, accounts, store, policies = manual
-    values = action(base)
-    policies["alpha"]["min_remaining_seconds"] = 300000
-    current = store.load_active(ChatGlanceConfig)
-    current["CHATGLANCE_ACCOUNT_LIMITS_RESET_POLICIES"] = json.dumps(policies)
-    store.save_active(ChatGlanceConfig, current)
-    status, body, _ = request(base, "/use-credit", values=values)
-    assert status == 200 and json.loads(body)["reason"] == "conditions_not_met"
-    assert accounts["alpha"].gets == 1 and not accounts["alpha"].posts
-
-
-def test_auth_csrf_confirmation_mapping_fail_before_crs(manual):
-    base, accounts, store, _ = manual
-    values = action(base)
-    for payload, cookie, origin in [
-        (values, None, ORIGIN),
-        ({**values, "csrf": "bad"}, COOKIE, ORIGIN),
-        ({key: val for key, val in values.items() if key != "csrf"}, COOKIE, ORIGIN),
-        ({**values, "confirm": "no"}, COOKIE, ORIGIN),
-        (values, COOKIE, "https://evil.invalid"),
-        ({**values, "profile": "unknown"}, COOKIE, ORIGIN),
-    ]:
-        status, body, _ = request(base, "/use-credit", values=payload, cookie=cookie, origin=origin)
-        assert status in (400, 401, 403, 404)
-        assert json.loads(body)["reason"] == "invalid_request"
-    current = store.load_active(ChatGlanceConfig)
-    current["CHATGLANCE_ACCOUNT_LIMITS_CRS_ACCOUNTS"] = "{}"
-    store.save_active(ChatGlanceConfig, current)
-    status, body, _ = request(base, "/use-credit", values=action(base))
-    assert status == 400 and json.loads(body)["reason"] == "invalid_request"
-    assert not any(account.gets or account.posts for account in accounts.values())
 
 
 def test_uncertain_and_concurrent_requests_share_ledger(manual):
     base, accounts, _, _ = manual
     accounts["alpha"].uncertain = True
-    values = [action(base) for _ in range(2)]
+    values = [force_action(base) for _ in range(2)]
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda val: request(base, "/use-credit", values=val), values))
     assert len(accounts["alpha"].posts) == 1
     assert "uncertain" in {json.loads(body)["reason"] for _, body, _ in results}
     assert {json.loads(body)["reason"] for _, body, _ in results} <= {"uncertain", "blocked_pending", "state_error", "busy"}
     assert "DO_NOT_RENDER" not in str(results)
-    from chatglance.codex_resets import ResetPolicy, scan_profile
-    scheduled = scan_profile("alpha", client=accounts["alpha"], home=base.home,
-                             policy=ResetPolicy(enabled=True, threshold_percent=100), execute=True)
-    assert scheduled["auto_reset"]["status"] == "blocked_pending"
-    assert len(accounts["alpha"].posts) == 1
-
-
-def test_disabled_policy_never_contacts_crs(manual):
-    base, accounts, store, policies = manual
-    policies["beta"]["enabled"] = False
-    current = store.load_active(ChatGlanceConfig)
-    current["CHATGLANCE_ACCOUNT_LIMITS_RESET_POLICIES"] = json.dumps(policies)
-    store.save_active(ChatGlanceConfig, current)
-    code, body, _ = request(base, "/use-credit", values=action(base, "beta"))
-    assert code == 200 and json.loads(body)["reason"] == "disabled"
-    assert not accounts["beta"].gets
 
 
 def test_button_is_only_on_authenticated_control_and_never_posts_on_view(manual):
@@ -451,7 +349,7 @@ def test_native_form_without_javascript_cannot_use_credit(manual):
     assert "confirm" not in values and re.search(r'<button[^>]*disabled', form)
     script = re.findall(r'<script>(.*?)</script>', page, re.S)[1]
     assert script.index("form.addEventListener('submit'") < script.index("button.disabled = false")
-    assert script.index("window.confirm(") < script.index("body.set('confirm', 'use-one-credit')")
+    assert script.index("window.confirm(") < script.index("body.set('confirm', 'force-one-credit')")
     assert not accounts["alpha"].gets and not accounts["alpha"].posts
 
 
@@ -471,9 +369,11 @@ def test_http_post_route_checks_session_and_returns_redacted_json(manual, monkey
     def post(values, *, cookie=COOKIE, path="/use-credit"):
         handler = object.__new__(server.handler)
         handler.path = path
-        handler.headers = {"Cookie": cookie, "Origin": ORIGIN,
-                           "Content-Type": "application/x-www-form-urlencoded"}
-        raw = urlencode(values).encode()
+        handler.headers = Message()
+        handler.headers["Cookie"] = cookie
+        handler.headers["Origin"] = ORIGIN
+        handler.headers["Content-Type"] = "application/x-www-form-urlencoded"
+        raw = urlencode(values, doseq=True).encode()
         handler.headers["Content-Length"] = str(len(raw))
         handler.rfile = BytesIO(raw)
         responses = []
@@ -483,7 +383,8 @@ def test_http_post_route_checks_session_and_returns_redacted_json(manual, monkey
 
     denied = post(action(app), cookie="")
     assert denied[0] == 401 and json.loads(denied[1])["reason"] == "invalid_request"
-    bad = post({"profile": "alpha", "csrf": "bad", "confirm": "use-one-credit"})
+    assert post(action(app))[0] == 400
+    bad = post(force_action(app, csrf="bad"))
     assert bad[0] == 403 and not accounts["alpha"].gets
     _, page, _ = request(app)
     native_form = re.search(r'<form id="manual-credit".*?</form>', page, re.S).group(0)
@@ -491,6 +392,8 @@ def test_http_post_route_checks_session_and_returns_redacted_json(manual, monkey
     unconfirmed = post(native_values)
     assert unconfirmed[0] == 400 and json.loads(unconfirmed[1])["reason"] == "invalid_request"
     assert not accounts["alpha"].gets and not accounts["alpha"].posts
-    success = post(action(app))
+    repeated = post(force_action(app, confirm=["force-one-credit", "force-one-credit"]))
+    assert repeated[0] == 400 and not accounts["alpha"].gets
+    success = post(force_action(app))
     assert success[0] == 200 and success[2]["content_type"] == "application/json"
     assert json.loads(success[1])["reason"] == "reset_verified"

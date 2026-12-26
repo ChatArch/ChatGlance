@@ -1,4 +1,4 @@
-"""There is one durable switch per account, never a hidden global gate."""
+"""Legacy flags are never a route to redeeming a credit."""
 import json
 
 import pytest
@@ -24,46 +24,28 @@ def test_unmigrated_legacy_state_fails_closed_instead_of_enabling_accounts(tmp_p
         collection_settings(home=tmp_path)
 
 
-@pytest.mark.parametrize('override,mode', [(None, True), (False, False)])
-def test_normal_scan_uses_independent_account_flags_and_explicit_preview_remains_safe(tmp_path, monkeypatch, override, mode):
+@pytest.mark.parametrize("override", [None, False])
+def test_existing_switches_cannot_enable_a_regular_scan(tmp_path, monkeypatch, override):
     calls = []
     def payload(name, timeout, **kw):
-        calls.append((name, kw['execute'], kw['policy'].enabled))
-        return {'profile': name, 'status': 'ok', 'windows': [], 'reset_history': []}
-    monkeypatch.setattr(collector, 'profile_payload', payload)
-    result = collector.collect_account_limits(
-        profiles=['one', 'two'], output_path=tmp_path/'scan.json', home=tmp_path,
-        reset_policies=json.dumps({'one': {'enabled': True}, 'two': {'enabled': False}}),
+        calls.append((name, kw["execute"], kw["policy"].enabled))
+        return {"profile": name, "status": "ok", "windows": [], "reset_history": []}
+    monkeypatch.setattr(collector, "profile_payload", payload)
+    collector.collect_account_limits(
+        profiles=["one", "two"], output_path=tmp_path/"scan.json", home=tmp_path,
+        reset_policies=json.dumps({"one": {"enabled": True}, "two": {"enabled": False}}),
         execute_resets=override, no_public_reset=True,
     )
-    assert calls == [('one', mode, True), ('two', mode, False)]
-    assert len(result['codex']) == 2
+    assert calls == [("one", False, False), ("two", False, False)]
 
 
-def test_dialog_contains_one_account_gate_and_no_global_action(control):
-    server, _, base = control
-    server.control_app.diagnose = lambda row, policy, **kw: {
-        'profile':row['profile'], 'business_eligible':True,
-        'automatic_allowed': policy.enabled and kw['execute_enabled'],
-        'controls': {'account_enabled':policy.enabled}, 'checks': [],
-    }
-    code, page, _ = request(base)
-    assert code == 200 and 'data-automation="ready"' in page
-    assert page.count('name="scope"') == 1
-    assert 'data-check="global"' not in page and '总开关' not in page
-    assert '自动用卡' in page
-    assert request(base, '/toggle', values=form(base, scope='global', enabled='true', confirm='enable'))[0] == 400
-    assert request(base, '/toggle', values=form(base, enabled='false'))[0] == 303
-    assert 'data-automation="paused"' in request(base)[1]
-
-
-def test_another_account_change_does_not_invalidate_this_account_switch(control):
-    _, store, base = control
-    pending = form(base)
-    values = store.load_active(ChatGlanceConfig)
-    policies = json.loads(values[POLICIES]);policies['other'] = {'enabled':True,'threshold_percent':99}
-    values[POLICIES] = json.dumps(policies);store.save_active(ChatGlanceConfig, values)
-    assert request(base, '/toggle', values=pending)[0] == 303
-    saved=json.loads(store.load_active(ChatGlanceConfig)[POLICIES])
-    assert saved['demo']['enabled'] is False
-    assert saved['other'] == policies['other']
+def test_retired_toggle_is_not_routable_or_writable(control):
+    server, store, base = control
+    before = store.load_active(ChatGlanceConfig)
+    for scope in ("account", "global"):
+        for enabled in ("true", "false"):
+            data = form(base, scope=scope, enabled=enabled, revision="old", confirm="enable")
+            assert request(base, "/toggle", values=data)[0] == 404
+            assert request(base, "/use-credit", values=data)[0] == 400
+    assert not hasattr(server.control_app, "change")
+    assert store.load_active(ChatGlanceConfig) == before

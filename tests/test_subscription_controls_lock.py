@@ -20,6 +20,8 @@ def test_control_rechecks_tracking_after_acquiring_publication_lock(tmp_path, mo
     row = {"crs_profile": "reader", "account_id": "id-demo", "enabled": True}
     store.save_active(ChatGlanceConfig, {KEY: json.dumps({"demo": row}), POLICY: '{"demo":{"enabled":true}}'})
     app = ControlApp(runtime_home=tmp_path/"glance", public_origin="https://dashboard.example", home=tmp_path, authenticate=lambda c: bool(c))
+    binding, _ = app.binding("demo")
+    token = app.token("cookie", "force", binding)
     calls = []
     @contextmanager
     def owner(home=None):
@@ -32,24 +34,14 @@ def test_control_rechecks_tracking_after_acquiring_publication_lock(tmp_path, mo
     # If the control reads before ownership it would call this old client path.
     monkeypatch.setattr(__import__("chatglance.codex_collector", fromlist=["x"]), "_managed_client_options", lambda *a: pytest.fail("stale subscription used"))
     with pytest.raises(ControlError):
-        app.use_credit({"profile": "demo", "csrf": app.token("cookie"), "confirm": "use-one-credit"}, "cookie", app.public_origin)
+        app.use_credit({"profile": "demo", "csrf": token, "action": "force", "confirm": "force-one-credit"}, "cookie", app.public_origin)
     assert calls == [tmp_path]
 
 
-def test_registry_policy_toggle_reloads_under_same_owner(tmp_path, monkeypatch):
-    monkeypatch.setenv("CHATARCH_HOME", str(tmp_path))
-    monkeypatch.delenv(KEY, raising=False)
-    monkeypatch.delenv(POLICY, raising=False)
-    store = EnvStore(get_paths(tmp_path).envs_dir)
-    row = {"crs_profile": "reader", "account_id": "id-demo", "enabled": True}
-    store.save_active(ChatGlanceConfig, {KEY: json.dumps({"demo": row}), POLICY: '{"demo":{"enabled":false}}'})
-    app = ControlApp(runtime_home=tmp_path/"glance", public_origin="https://dashboard.example", home=tmp_path, authenticate=lambda c: bool(c))
-    _, _, revision = app.flags("demo")
-    calls = []
-    @contextmanager
-    def owner(home=None):
-        calls.append(get_paths(home).home_dir)
-        yield
-    monkeypatch.setattr(subscriptions, "subscription_lock", owner)
-    app.change({"profile":"demo", "scope":"account", "enabled":"true", "csrf":app.token("cookie"), "revision":revision,"confirm":"enable"}, "cookie", app.public_origin)
-    assert calls == [tmp_path]
+def test_ordinary_request_never_acquires_the_owner_or_reads_provider(tmp_path, monkeypatch):
+    app = ControlApp(runtime_home=tmp_path/"glance", public_origin="https://dashboard.example",
+                     home=tmp_path, authenticate=lambda c: bool(c))
+    monkeypatch.setattr(subscriptions, "subscription_lock", lambda *a: pytest.fail("unexpected lock"))
+    with pytest.raises(ControlError):
+        app.use_credit({"profile": "demo", "csrf": "old-token", "confirm": "use-one-credit"},
+                       "cookie", app.public_origin)

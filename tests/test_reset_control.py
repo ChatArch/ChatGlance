@@ -1,11 +1,10 @@
-"""Authenticated controls change configuration, never redeem a real card."""
+"""Authenticated controls only expose status refresh and explicit force confirmation."""
 
 import importlib
 import importlib.util
 import json
 import re
 import threading
-from datetime import datetime, timezone
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -50,31 +49,13 @@ def control(tmp_path, monkeypatch):
                 }
             ),
 
+            "CHATGLANCE_ACCOUNT_LIMITS_SUBSCRIPTIONS": json.dumps({
+                "demo": {"crs_profile": "reader", "account_id": "id-demo"},
+                "disabled": {"crs_profile": "reader", "account_id": "id-disabled", "enabled": False},
+            }),
             "CHATGLANCE_GITHUB_TOKEN": "synthetic-do-not-display",
         },
     )
-
-    def diagnose(row, policy, **kw):
-        return {
-            "profile": row["profile"],
-            "business_eligible": False,
-            "automatic_allowed": False,
-            "business_reason": "conditions_not_met",
-            "observed_at": "2027-01-01T00:00:00Z",
-            "controls": {
-                "account_enabled": policy.enabled,
-                "execute_enabled": kw["execute_enabled"],
-            },
-            "checks": [
-                {
-                    "key": "used_percent",
-                    "label": "周额度",
-                    "state": "fail",
-                    "value": 71,
-                    "rule": "至少95%",
-                }
-            ],
-        }
 
     server = api.make_control_server(
         runtime_home=runtime,
@@ -82,7 +63,6 @@ def control(tmp_path, monkeypatch):
         public_origin=ORIGIN,
         port=0,
         authenticate=lambda cookie: cookie == COOKIE,
-        diagnose=diagnose,
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -118,14 +98,12 @@ def request(base, path="/?profile=demo", cookie=COOKIE, values=None, origin=ORIG
         return error.code, error.read().decode(), dict(error.headers)
 
 
-def form(base, **updates):
+def form(base, *, refresh=False, **updates):
     code, body, _ = request(base)
     assert code == 200
-    values = {
-        key: re.search(r'name="' + key + r'" value="([^"]+)"', body).group(1)
-        for key in ("csrf", "revision")
-    }
-    values.update(profile="demo", scope="account", enabled="false")
+    name = "status-refresh" if refresh else "manual-credit"
+    text = re.search(f'<form id="{name}".*?</form>', body, re.S)[0]
+    values = dict(re.findall(r'<input[^>]+name="([^"]+)" value="([^"]*)"', text))
     values.update(updates)
     return values
 
@@ -139,127 +117,30 @@ def test_anonymous_and_unprotected_upstream_fail_closed(control):
     assert EXECUTE not in store.load_active(ChatGlanceConfig)
 
 
-def test_authenticated_dialog_distinguishes_business_and_manual_state(control):
+def test_authenticated_popup_only_offers_refresh_and_confirmed_force(control):
     _, _, base = control
     code, body, headers = request(base)
-    assert (
-        code == 200
-        and "业务条件" in body
-        and "自动用卡" in body
-        and "总开关" not in body
-    )
-    assert "71%" in body and "至少95%" in body
-    assert '<aside class="reset-forecast' in body
-    assert "synthetic-do-not-display" not in body and COOKIE not in body
+    assert code == 200 and "可用重置卡" in body and "强制用一张卡" in body
+    assert 'id="status-refresh"' in body and 'id="manual-credit"' in body
+    for hidden in ("自动用卡", "检查并用卡", "toggle", "预测", "synthetic-do-not-display", COOKIE, "id-demo"):
+        assert hidden not in body
     assert headers.get("Cache-Control") == "no-store"
     assert "frame-ancestors 'self'" in headers.get("Content-Security-Policy", "")
+    for name in ("unknown", "disabled"):
+        assert request(base, "/?profile=" + name)[0] == 404
 
 
-def test_control_page_uses_saved_refresh_time_not_the_render_clock(control):
-    server, _, base = control
-    observed = "2027-01-15T08:00:00+00:00"
-    (server.control_app.runtime_home / "data/account-limits.json").write_text(
-        json.dumps({"codex": [{"profile": "demo", "status": "ok", "observed_at": observed}]})
-    )
-    captured = {}
-
-    def diagnose(row, policy, **kwargs):
-        captured["now"] = kwargs["now"]
-        return {
-            "profile": row["profile"], "business_eligible": False,
-            "automatic_allowed": False, "business_reason": "conditions_not_met",
-            "observed_at": observed,
-            "controls": {"account_enabled": policy.enabled, "execute_enabled": kwargs["execute_enabled"]},
-            "checks": [{"key": "used_percent", "label": "周额度", "state": "fail", "value": 71, "rule": "至少95%"}],
-        }
-
-    server.control_app.diagnose = diagnose
-    code, body, _ = request(base)
-    assert code == 200
-    assert captured["now"] == datetime.fromisoformat(observed).replace(tzinfo=timezone.utc).timestamp()
-    assert "上次计划检查" in body
-
-
-@pytest.mark.parametrize("origin", [None, "https://evil.example.invalid"])
-def test_cross_origin_write_is_denied(control, origin):
-    _, store, base = control
-    assert request(base, "/toggle", values=form(base), origin=origin)[0] == 403
-    assert (
-        json.loads(store.load_active(ChatGlanceConfig)[POLICIES])["demo"]["enabled"]
-        is True
-    )
-
-
-def test_csrf_missing_wrong_and_replay_are_denied(control):
+def test_force_enforces_origin_form_and_one_time_scope_before_provider_access(control, monkeypatch):
     _, _, base = control
-    values = form(base)
-    assert request(base, "/toggle", values={**values, "csrf": "wrong"})[0] == 403
-    assert request(base, "/toggle", values=values)[0] == 303
-    assert request(base, "/toggle", values=values)[0] == 403
-
-
-def test_account_toggle_preserves_global_and_other_fields(control):
-    _, store, base = control
-    assert request(base, "/toggle", values=form(base))[0] == 303
-    saved = store.load_active(ChatGlanceConfig)
-    policy = json.loads(saved[POLICIES])["demo"]
-    assert policy == {
-        "enabled": False,
-        "threshold_percent": 95,
-        "min_remaining_seconds": 129600,
-    }
-    assert (
-        EXECUTE not in saved
-        and saved["CHATGLANCE_GITHUB_TOKEN"] == "synthetic-do-not-display"
-    )
-    assert (
-        request(base, "/toggle", values=form(base, enabled="true", confirm="enable"))[0]
-        == 303
-    )
-    assert (
-        json.loads(store.load_active(ChatGlanceConfig)[POLICIES])["demo"]["enabled"]
-        is True
-    )
-    assert EXECUTE not in store.load_active(ChatGlanceConfig)
-
-
-def test_account_enable_requires_confirmation_and_global_actions_are_removed(control):
-    _, store, base = control
-    assert (
-        request(base, "/toggle", values=form(base, enabled="true"))[0]
-        == 400
-    )
-    assert EXECUTE not in store.load_active(ChatGlanceConfig)
-    assert (
-        request(
-            base,
-            "/toggle",
-            values=form(base, scope="global", enabled="true", confirm="enable"),
-        )[0]
-        == 400
-    )
-    assert EXECUTE not in store.load_active(ChatGlanceConfig)
-
-
-def test_stale_revision_does_not_overwrite_newer_config(control):
-    _, store, base = control
-    values = form(base)
-    current = store.load_active(ChatGlanceConfig)
-    policies = json.loads(current[POLICIES])
-    policies["demo"]["threshold_percent"] = 97
-    current[POLICIES] = json.dumps(policies)
-    store.save_active(ChatGlanceConfig, current)
-    assert request(base, "/toggle", values=values)[0] == 409
-    assert (
-        json.loads(store.load_active(ChatGlanceConfig)[POLICIES])["demo"]["enabled"]
-        is True
-    )
-
-
-def test_invalid_profile_and_non_boolean_are_rejected(control):
-    _, _, base = control
-    assert request(base, "/?profile=unknown")[0] == 404
-    assert request(base, "/toggle", values=form(base, enabled="maybe"))[0] == 400
+    monkeypatch.setattr("chatglance.codex_resets.force_profile", lambda *a, **kw: pytest.fail("unexpected force"))
+    values = form(base, action="force", confirm="force-one-credit")
+    assert request(base, "/use-credit", cookie=None, values=values)[0] == 401
+    for origin in (None, "https://other.example"):
+        assert request(base, "/use-credit", origin=origin, values=values)[0] == 403
+    assert request(base, "/use-credit", values={**values, "csrf": "wrong"})[0] == 403
+    assert request(base, "/use-credit", values=form(base, confirm="use-one-credit"))[0] == 400
+    assert request(base, "/use-credit", values=form(base, refresh=True, action="force", confirm="force-one-credit"))[0] == 403
+    assert request(base, "/refresh-status", values=form(base))[0] == 403
 
 
 def test_error_links_work_under_the_served_no_script_csp(control):
@@ -333,29 +214,6 @@ def test_glance_login_delegate_rejects_unsupported_host_before_probe(tmp_path, m
     monkeypatch.setattr(reset_control, "build_opener", lambda *args: pytest.fail("unexpected probe"))
     with pytest.raises(reset_control.ControlError):
         reset_control.glance_authenticator(tmp_path)
-
-
-def test_live_switch_writes_change_unified_readiness_not_business_facts(control):
-    server, _, base = control
-
-    def ready_business(row, policy, **kw):
-        return {
-            'profile': row['profile'], 'business_eligible': True,
-            'automatic_allowed': policy.enabled and kw['execute_enabled'],
-            'controls': {'account_enabled': policy.enabled, 'execute_enabled': kw['execute_enabled']},
-            'checks': [{'key': 'used_percent', 'label': '使用率', 'state': 'pass', 'value': 99, 'rule': '至少95%'}],
-        }
-
-    server.control_app.diagnose = ready_business
-    assert 'data-automation="ready"' in request(base)[1]
-    assert request(base, '/toggle', values=form(base, enabled='false'))[0] == 303
-    page = request(base)[1]
-    assert 'data-automation="paused"' in page
-    assert 'data-check="account" data-state="fail"' in page
-    assert 'data-check="used_percent" data-state="pass"' in page
-    assert '业务条件已满足' in page
-    assert request(base, '/toggle', values=form(base, enabled='true', confirm='enable'))[0] == 303
-    assert 'data-automation="ready"' in request(base)[1]
 
 
 def test_explicit_private_bind_keeps_the_same_authenticator(tmp_path, monkeypatch):
