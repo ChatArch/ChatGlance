@@ -26,7 +26,7 @@ def register(group):
     @click.option("--python-bin", type=click.Path(path_type=Path, dir_okay=False))
     @click.option("--page", "pages", multiple=True, type=click.Choice(["projects", "servers", "sites", "account-limits"]))
     @click.option("--interval", help="Preserve prior cadence or default to 30min.")
-    @click.option("--scheduled/--no-scheduled", default=None, help="Explicit scheduled account policy execution; off on first install.")
+    @click.option("--scheduled/--no-scheduled", default=None, help="Use scheduled collection defaults. Collection never spends reset cards.")
     @click.option("--controls/--no-controls", default=None)
     @click.option("--maintenance/--no-maintenance", default=None)
     @click.option("--web-unit", help="Adopt an existing web service name.")

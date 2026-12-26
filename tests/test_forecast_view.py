@@ -23,13 +23,13 @@ def forecast(probability=28, status="ok"):
 def test_current_probability_is_highlighted_without_promising_safety():
     text = api().render_forecast(forecast(), 70)
     assert "reset-forecast" in text and "28%" in text and "15:01" in text
-    assert "未触发预测否决" in text and "不代表不会重置" in text
+    assert "未超过参考值" in text and "不代表不会重置" in text
     assert "https://codexreset.org/" in text and "实验性概率" in text
 
 
-def test_high_probability_is_an_explicit_veto():
+def test_high_probability_is_above_reference():
     text = api().render_forecast(forecast(91), 70)
-    assert "is-veto" in text and "91%" in text and "预测否决：不用卡" in text
+    assert "is-veto" in text and "91%" in text and "高于参考值" in text
 
 
 def test_threshold_equality_is_not_a_prediction_veto():
@@ -39,10 +39,10 @@ def test_threshold_equality_is_not_a_prediction_veto():
 @pytest.mark.parametrize("status", ["missing", "stale", "invalid"])
 def test_unavailable_forecast_is_never_green(status):
     text = api().render_forecast(forecast(28, status), 70)
-    assert "预测不可用" in text and "暂停自动用卡" in text
+    assert "预测不可用" in text and "仅展示历史信息" in text
     assert "is-clear" not in text
 
 
 def test_unconfigured_rule_is_only_display_not_a_false_pass():
     text = api().render_forecast(forecast(), None)
-    assert "未配置预测否决" in text and "仅展示" in text
+    assert "未配置参考值" in text and "仅展示" in text
