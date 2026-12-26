@@ -56,12 +56,7 @@ def render(row):
 
 
 def popup(row):
-    auto = row['auto_reset']
-    return render_control_page({
-        'profile': row['profile'], 'controls': {'account_enabled': True, 'execute_enabled': False},
-        'business_eligible': False, 'automatic_allowed': False, 'checks': [],
-        'forecast': auto['forecast'], 'forecast_threshold': auto['policy']['skip_if_forecast_24h_above'],
-    }, 'synthetic-nonce', 'synthetic-revision')
+    return render_control_page(row, "synthetic-force", "synthetic-refresh")
 
 
 def test_explicit_weekly_card_uses_secondary_without_embedding_policy_controls():
@@ -74,7 +69,7 @@ def test_explicit_weekly_card_uses_secondary_without_embedding_policy_controls()
     assert "99.0%" not in weekly
     assert "自然重置 >36小时" not in text
     assert "未来24小时重置预测" not in text
-    assert "实验性概率" in popup(row) and "28%" in popup(row)
+    assert "实验性概率" not in popup(row) and "28%" not in popup(row)
     assert "2027-01-20" in text
     assert "准确率" not in text
 
@@ -110,12 +105,12 @@ def test_profiles_without_a_target_preserve_primary_display():
         ("forecast_above_threshold", "预测即将重置（不用卡）"),
     ],
 )
-def test_veto_reason_is_visible_and_does_not_hide_unresolved_receipts(reason, label):
+def test_retired_veto_reason_is_hidden_without_losing_unresolved_receipts(reason, label):
     row = profile()
     row["auto_reset"]["reason"] = reason
     row["auto_reset"]["forecast"]["status"] = "stale"
     assert label not in render(row)
-    assert "预测不可用" in popup(row)
+    assert "预测不可用" not in popup(row)
     row["auto_reset"]["status"] = "blocked_pending"
     assert "结果未确认（已阻止重复用卡）" in render(row)
     assert "待人工核对" not in render(row)
@@ -131,13 +126,13 @@ def test_ambiguous_weekly_card_does_not_choose_a_different_window_from_policy():
     assert "总额度窗口不明确（不用卡）" in render(row)
 
 
-def test_prediction_is_a_visible_highlight_not_only_muted_text():
+def test_legacy_policy_never_adds_forecast_switch_or_conditional_action():
     row = profile()
-    output = popup(row)
-    assert '<aside class="reset-forecast is-clear"' in output
-    assert "28%" in output and "不代表不会重置" in output
     row["auto_reset"]["forecast"]["probability_24h_percent"] = 91
-    assert '<aside class="reset-forecast is-veto"' in popup(row)
+    output = popup(row)
+    assert "强制用一张卡" in output
+    for text in ("自动用卡", "检查并用卡", "reset-forecast", "91%", 'action="toggle"'):
+        assert text not in output
 
 
 def test_reset_information_is_collapsed_in_an_account_card():
@@ -148,7 +143,7 @@ def test_reset_information_is_collapsed_in_an_account_card():
     panel = output.split('<details class="reset-card-panel">', 1)[1].split('</details>', 1)[0]
     assert 'reset-credit-details' in panel
     assert '<button type="button" class="reset-policy-trigger"' in panel
-    assert '自动用卡设置' in panel
+    assert '强制用卡…' in panel and '自动用卡' not in panel
     assert '重置详情与设置' not in output
 
 
@@ -166,7 +161,7 @@ def test_policy_popover_has_same_origin_frame_and_native_close():
     assert "popovertarget=" in output and "popover" in output
     assert 'popovertargetaction="hide"' in output
     assert "<iframe" in output and "/_controls/?profile=example" in output
-    assert "自动用卡设置" in output
+    assert "强制用卡…" in output and "自动用卡" not in output
 
 
 @pytest.mark.parametrize(

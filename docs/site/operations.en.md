@@ -29,7 +29,7 @@ shows last success plus this attempt. A new or changed identity says no history.
 Last-good and the visible snapshot share one validation/publication transaction;
 user notes are overlaid only while rendering.
 
-Manual calls without `--scheduled` never redeem reset cards; account pages only display snapshots. Existing scheduling must use explicit `--scheduled` with per-account policy, not infer authority from a rendered toggle. When refreshing projects in optional-login mode, guest columns are rebuilt from the Public allowlist and authenticated columns retain full rows. A broken layout is rejected rather than overwritten with private guest content.
+Both manual and scheduled refreshes are read-only for cards. When refreshing projects in optional-login mode, guest columns are rebuilt from the Public allowlist and authenticated columns retain full rows. A broken layout is rejected rather than overwritten with private guest content.
 
 ## Fixed pages and read-only instance boundary
 
@@ -58,7 +58,7 @@ chatglance account-limits subscriptions remove work --execute
 chatglance refresh account-limits --json-output
 ```
 
-Omitting `--execute` previews the configuration change. `subscriptions --env-profile dashboard-a` edits that named ChatGlance profile without activation; `--home` selects an explicit ChatArch home. Tracking enablement does not enable card use: new policies stay off and old policies remain unchanged. Removal stops collection and stale-popup access but retains policy, ledger and the identity tombstone, without revoking potentially shared credentials. `list --all` includes removed references; a label cannot silently change account.
+Omitting `--execute` previews the configuration change. `subscriptions --env-profile dashboard-a` edits that named ChatGlance profile without activation; `--home` selects an explicit ChatArch home. Enabling tracking never grants consumption rights. Removal stops collection and stale-popup access but retains policy, ledger and the identity tombstone, without revoking potentially shared credentials. `list --all` includes removed references; a label cannot silently change account.
 
 Unset registry configuration preserves legacy `PROFILES`, shared `CRS_PROFILE` and `CRS_ACCOUNTS` behavior. The first managed write migrates complete explicit legacy bindings. An explicit `{}`, all-disabled registry or all-removed registry means no active tracking, with no snapshot resurrection. Invalid batch structure fails before account/public-source requests or collector output. Individual provider failures remain truthful partial/error rows without local OAuth fallback or hiding healthy accounts. Collection, first migration, tracking writes and consuming controls share a per-ChatArch-home configuration owner, independent of runtime location; busy operations do not execute. A label with an orphan historical policy cannot bind a new account without a provable identity; choose a fresh label.
 
@@ -66,21 +66,30 @@ Unset registry configuration preserves legacy `PROFILES`, shared `CRS_PROFILE` a
 
 Projects retain their original icon; servers retain the same original-position, labeled **Refresh** control and show **Refreshing** while work runs. If a click finds an existing run that truly includes that page, the control attaches to and tracks that exact `run_id` until it finishes, then reloads the parent data instead of recording a no-op busy click. A lock for an unrelated page remains an explicit busy result. Transient status-read failures do not falsely finish work or enable duplicates; the same tab resumes its own started or attached run after reload. Success shows Refresh completed with that invocation's real completion time; partial, failure and busy results remain truthful. Opening a page never spins for an unrelated scheduled run, and completion and observation times remain separate.
 
-Subscriptions do not gain another header button. The account popup's original **刷新状态** (Refresh status) button reads only the selected account's latest quota, credits and conditions through its authenticated same-origin endpoint, without consuming credits or changing switches. The clicked button shows running; success updates **Latest status refresh**, rerenders the popup and leaves a success receipt; failure stops and preserves old data. **Last scheduled check** retains the actual scheduled snapshot time. The latest read-only row lives in a private per-account runtime cache, superseded by a later scheduled snapshot, without waiting behind full-site project collection.
+The account popup can refresh the selected account without spending credits. Readings use the current binding. The newer scheduled snapshot takes precedence once available.
 
 Open a server's name to edit its note. **Save**, **Cancel** and **Clear** are explicit: a successful save or cancellation closes the popover, cancellation discards unsaved input, and Clear empties the input without deleting the persisted note until Save. Conflicts and save failures preserve the editor and input.
 
-## Manual check and use
+## Reset credits
 
-After signing in, open the account control popup on the subscription page and choose **检查并用卡** (check and use a credit). Only after explicit confirmation does the server reload that account's current policy, live quota and available cards. It attempts at most one exact card only when the configured threshold and all existing time-window, forecast, identity and idempotency conditions pass. It does not wait for the next scheduled scan or weaken existing safeguards.
+Expand a Codex account and choose **强制用卡…** to see its available cards, expiry and latest observations. **刷新状态** only reads data. To spend one credit, choose **强制用一张卡** and confirm the account. Cancelling, viewing and refreshing leave credits untouched.
 
-Cancelling, viewing, ordinary refreshes and native form submissions without JavaScript never redeem. The action reports success, unmet conditions or an uncertain result with its check time; the checklist above remains explicitly the last scheduled snapshot. Do not repeat an uncertain action before reconciling the ledger and quota. Production acceptance only views or cancels the confirmation; synthetic accounts and cards validate consumption.
+The server verifies the signed-in session, origin, single-use operation token, account binding, current usage and exact credit ID. The CRS management key must authorize consumption for that account. Pending and unresolved operations on the current window block duplicate requests. Never retry a timeout blindly.
+
+As of 0.5.11, automated and conditional redemption are retired. Legacy thresholds and enabled flags cannot authorize a charge. Reload previously open pages. Remove `--execute-resets` from scripts. The legacy read-only flag is optional.
+
+## Backup rotation
+
+Automatic backups in `config/backups` preserve the prior pages and snapshots for rollback. Preview first, then schedule the second command. By default a copy expires after seven full days.
+
+```bash
+chatglance runtime backups rotate --runtime-home "$HOME/.chatarch/glance"
+chatglance runtime backups rotate --runtime-home "$HOME/.chatarch/glance" --retention-days 7 --apply
+```
+
+Age comes from the UTC name. Eligible backups include dated `glance.yml.<timestamp>.bak` files and `refresh-<timestamp>` directories with complete manifests containing only routine publication files. Rotation skips manual archives, deployment changes, links and incomplete or unknown groups. It shares the refresh lock. Retry on the next run if busy. Live data, the credit ledger and separate release rollback packages are outside its scope. Use `runtime history prune` for the run journal.
 
 ## Service boundary
-
-### Force one credit
-
-The account popup's **强制用一张卡** (force one credit) skips automatic enablement, usage thresholds, remaining-time requirements, forecasts and business cooldowns. After separate confirmation, the server consumes at most one exact available credit for that account and reads back credits and usage without changing saved settings. Login, same-origin CSRF and duplicate protection still apply: in-flight or current uncertain operations block another consume, and timeouts never retry automatically. An expired old-window unknown record is archived only under force authorization, not relabelled as unconsumed. The management Key needs consume permission for the selected account.
 
 - `projects update-config` writes an **explicit output path**, not a deployment; a single-origin candidate cannot alias its inputs.
 - `runtime maintain` operates on an existing config and can validate, back up, or restart; confirm inputs, permissions, and backups before invoking it on any real runtime.

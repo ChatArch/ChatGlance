@@ -182,7 +182,7 @@ def test_disabled_subscription_blocks_stale_control_before_reads(tmp_path):
     store(tmp_path).save_active(ChatGlanceConfig, {KEY: json.dumps({"demo": entry(enabled=False)}), POLICY: '{"demo":{"enabled":true}}'})
     app = ControlApp(runtime_home=tmp_path/"runtime", public_origin="https://dashboard.example", home=tmp_path, authenticate=lambda cookie: False)
     with pytest.raises(ControlError):
-        app.flags("demo")
+        app.binding("demo")
 
 
 def test_disable_enable_never_enables_automatic_use(tmp_path):

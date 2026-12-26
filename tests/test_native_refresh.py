@@ -13,7 +13,7 @@ from test_codex_resets import FakeClient, NOW
 
 
 @pytest.mark.parametrize("scheduled", [False, True])
-def test_explicit_scheduled_mode_preserves_account_policy(runtime, monkeypatch, scheduled):
+def test_manual_and_scheduled_refresh_never_allow_legacy_policy_execution(runtime, monkeypatch, scheduled):
     from chatglance import codex_resets
     client = FakeClient()
     calls = []
@@ -26,11 +26,11 @@ def test_explicit_scheduled_mode_preserves_account_policy(runtime, monkeypatch, 
     monkeypatch.setattr(pipeline, "validate_glance_config", lambda *a: None)
     result = CliRunner().invoke(main, ["refresh", "account-limits", "--profiles", "work", "--no-public-reset", "--runtime-home", str(runtime), "--no-restart", "--json-output", *(["--scheduled"] if scheduled else [])])
     assert result.exit_code == 0, result.output
-    assert len(client.posts) == int(scheduled)
-    assert json.loads(result.output)["reset_execution"] is scheduled
+    assert not client.posts
+    assert json.loads(result.output)["reset_execution"] is False
     snapshot = json.loads((runtime / "data/account-limits.json").read_text())
-    assert snapshot["codex"][0]["auto_reset"]["policy"]["enabled"] is True
-    assert snapshot["codex"][0]["auto_reset"]["status"] == ("reset_verified" if scheduled else "dry_run")
+    assert snapshot["codex"][0]["auto_reset"]["policy"]["enabled"] is False
+    assert snapshot["codex"][0]["auto_reset"]["status"] == "disabled"
     assert calls[0]["refresh"] is True
 
 

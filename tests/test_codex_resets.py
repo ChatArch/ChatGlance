@@ -1,12 +1,8 @@
 from __future__ import annotations
-
-import copy
-import math
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-import chatglance
 
 NOW = 1800000000.0
 
@@ -21,7 +17,7 @@ def usage(used=95, seconds=86401, **extras):
 
 
 def credits(count=2):
-    return {'available_count': count, 'credits': [{'status': 'available', 'expires_at': '2030-01-01T00:00:00Z'} for _ in range(count)]}
+    return {'available_count': count, 'credits': [{'id': f'fake-card-{n}', 'status': 'available', 'expires_at': '2030-01-01T00:00:00Z'} for n in range(count)]}
 
 
 def test_threshold_and_time_are_conjunctive():
@@ -76,7 +72,7 @@ class FakeClient:
     def reset_credits(self):
         return credits(1 if self.posts and self.outcome == 'reset' else 2)
     def consume(self, request_id, *, credit_id=None, execute=False):
-        assert execute is True
+        assert execute is True and credit_id == 'fake-card-0'
         self.posts.append(request_id)
         if self.outcome == 'timeout':
             raise TimeoutError('access_token=DO_NOT_RENDER')
@@ -87,13 +83,16 @@ def test_scan_default_never_consumes(tmp_path):
     m = module(); client = FakeClient()
     result = m.scan_profile('sample', policy=m.ResetPolicy(enabled=True), client=client, state_dir=tmp_path, now=NOW)
     assert not client.posts
-    assert result['auto_reset']['status'] == 'dry_run'
+    assert result['auto_reset']['status'] == 'disabled'
+    assert result['auto_reset']['eligible'] is False and result['auto_reset']['execute'] is False
+    assert result['auto_reset']['policy']['enabled'] is False
+    assert not list(tmp_path.iterdir())
     assert result['reset_credits']['available_count'] == 2
 
 
-def test_scan_success_verifies_and_only_sends_once(tmp_path):
+def test_force_success_verifies_and_only_sends_once(tmp_path):
     m = module(); client = FakeClient()
-    result = m.scan_profile('sample', policy=m.ResetPolicy(enabled=True), execute=True, client=client, state_dir=tmp_path, now=NOW)
+    result = m.force_profile('sample', policy=m.ResetPolicy(enabled=True), client=client, state_dir=tmp_path, now=NOW)
     assert len(client.posts) == 1
     assert result['auto_reset']['status'] == 'reset_verified'
     assert result['reset_credits']['available_count'] == 1
@@ -102,8 +101,8 @@ def test_scan_success_verifies_and_only_sends_once(tmp_path):
 
 def test_uncertain_never_retries_with_new_id_even_under_alias(tmp_path):
     m = module(); client = FakeClient('timeout')
-    a = m.scan_profile('first', policy=m.ResetPolicy(enabled=True), execute=True, client=client, state_dir=tmp_path, now=NOW)
-    b = m.scan_profile('same-account-alias', policy=m.ResetPolicy(enabled=True), execute=True, client=client, state_dir=tmp_path, now=NOW+2000)
+    a = m.force_profile('first', policy=m.ResetPolicy(enabled=True), client=client, state_dir=tmp_path, now=NOW)
+    b = m.force_profile('same-account-alias', policy=m.ResetPolicy(enabled=True), client=client, state_dir=tmp_path, now=NOW+2000)
     assert len(client.posts) == 1
     assert a['auto_reset']['status'] == 'uncertain'
     assert b['auto_reset']['status'] == 'blocked_pending'
@@ -112,7 +111,7 @@ def test_uncertain_never_retries_with_new_id_even_under_alias(tmp_path):
 
 def test_readback_failure_is_not_verified_success(tmp_path):
     m = module(); client = FakeClient(fail_after=True)
-    result = m.scan_profile('sample', policy=m.ResetPolicy(enabled=True), execute=True, client=client, state_dir=tmp_path, now=NOW)
+    result = m.force_profile('sample', policy=m.ResetPolicy(enabled=True), client=client, state_dir=tmp_path, now=NOW)
     assert result['auto_reset']['status'] == 'uncertain'
     assert 'DO_NOT_RENDER' not in str(result)
 
@@ -120,15 +119,15 @@ def test_readback_failure_is_not_verified_success(tmp_path):
 @pytest.mark.parametrize('outcome', ['nothing_to_reset', 'no_credit', 'already_redeemed', 'unknown'])
 def test_http_success_is_not_necessarily_reset(tmp_path, outcome):
     m = module(); client = FakeClient(outcome)
-    result = m.scan_profile('sample', policy=m.ResetPolicy(enabled=True), execute=True, client=client, state_dir=tmp_path, now=NOW)
+    result = m.force_profile('sample', policy=m.ResetPolicy(enabled=True), client=client, state_dir=tmp_path, now=NOW)
     assert result['auto_reset']['status'] != 'reset_verified'
     assert len(client.posts) == 1
 
 
-def test_parallel_scans_reserve_same_account_once(tmp_path):
+def test_parallel_force_requests_reserve_same_account_once(tmp_path):
     m = module(); client = FakeClient('timeout')
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(lambda p: m.scan_profile(p, policy=m.ResetPolicy(enabled=True), execute=True, client=client, state_dir=tmp_path, now=NOW), ['a','b']))
+        results = list(pool.map(lambda p: m.force_profile(p, policy=m.ResetPolicy(enabled=True), client=client, state_dir=tmp_path, now=NOW), ['a','b']))
     assert len(client.posts) == 1
 
 
@@ -154,7 +153,7 @@ def test_count_fallback_does_not_allow_consumption(tmp_path):
         def usage(self): return usage(rate_limit_reset_credits={'available_count': 2})
         def reset_credits(self): raise RuntimeError('detail404')
     c = CountOnly()
-    result = m.scan_profile('sample', policy=m.ResetPolicy(enabled=True), execute=True, client=c, state_dir=tmp_path, now=NOW)
+    result = m.force_profile('sample', policy=m.ResetPolicy(enabled=True), client=c, state_dir=tmp_path, now=NOW)
     assert result['reset_credits']['available_count'] == 2
     assert result['reset_credits']['status'] == 'count_only'
     assert not c.posts
@@ -168,9 +167,9 @@ def test_policy_config_is_strict_and_per_profile():
     with pytest.raises(ValueError): m.parse_policies('{"x":{"enabled":"false"}}')
 
 
-def test_card_displays_credit_and_policy_without_controls():
+def test_card_displays_credit_and_policy_without_controls(tmp_path):
     m = module(); from chatglance.account_limits import render_account_limits_html
-    data = {'codex':[m.scan_profile('sample', policy=m.ResetPolicy(enabled=True), client=FakeClient(), now=NOW)]}
+    data = {'codex':[m.scan_profile('sample', policy=m.ResetPolicy(enabled=True), client=FakeClient(), state_dir=tmp_path, now=NOW)]}
     html = render_account_limits_html(data)
     assert '重置卡' in html and '2 张' in html and '最近到期' in html
     assert '仅预演' not in html and '自动重置：' not in html
@@ -184,7 +183,7 @@ def test_created_ledger_is_private(tmp_path):
     if os.name != 'posix':
         pytest.skip('POSIX mode contract')
     m = module()
-    m.scan_profile('sample', policy=m.ResetPolicy(enabled=True), execute=True, client=FakeClient('timeout'), state_dir=tmp_path, now=NOW)
+    m.force_profile('sample', policy=m.ResetPolicy(enabled=True), client=FakeClient('timeout'), state_dir=tmp_path, now=NOW)
     assert stat.S_IMODE((tmp_path/'codex-reset-ledger.sqlite3').stat().st_mode) == 0o600
 
 
@@ -193,11 +192,12 @@ def test_query_latency_rechecks_current_deadline(tmp_path, monkeypatch):
     current = [NOW]
     monkeypatch.setattr(m.time, 'time', lambda: current[0])
     class Slow(FakeClient):
+        def usage(self): return usage(seconds=1)
         def reset_credits(self):
             current[0] += 2
             return credits()
     client = Slow()
-    result = m.scan_profile('work', policy=m.ResetPolicy(enabled=True), execute=True, client=client, state_dir=tmp_path)
+    result = m.force_profile('work', policy=m.ResetPolicy(enabled=True), client=client, state_dir=tmp_path)
     assert not client.posts
     assert not result['auto_reset']['eligible']
 
@@ -212,7 +212,35 @@ def test_reservation_latency_rechecks_before_post(tmp_path, monkeypatch):
         current[0] += 2
         return result
     monkeypatch.setattr(m, '_reserve', slow_reserve)
-    client = FakeClient()
-    result = m.scan_profile('work', policy=m.ResetPolicy(enabled=True), execute=True, client=client, state_dir=tmp_path)
+    class Expiring(FakeClient):
+        def usage(self): return usage(seconds=1)
+    client = Expiring()
+    result = m.force_profile('work', policy=m.ResetPolicy(enabled=True), client=client, state_dir=tmp_path)
     assert not client.posts
     assert result['auto_reset']['status'] == 'conditions_expired'
+
+
+@pytest.mark.parametrize("execute", [True, 1, 0, None, "false"])
+def test_scan_rejects_execution_before_opening_a_client(tmp_path, execute):
+    m = module()
+    with pytest.raises(ValueError, match="read-only"):
+        m.scan_profile("old", m.ResetPolicy(enabled=True), execute=execute,
+                       client_factory=lambda *a, **kw: pytest.fail("client opened"), state_dir=tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+def test_legacy_force_keyword_cannot_redeem_via_scan(tmp_path):
+    client = FakeClient()
+    with pytest.raises(TypeError):
+        module().scan_profile("work", client=client, state_dir=tmp_path, _force=True)
+    assert not client.posts and not list(tmp_path.iterdir())
+
+
+def test_force_rejects_a_count_without_an_exact_card(tmp_path):
+    class Count(FakeClient):
+        def reset_credits(self):
+            return {"available_count": 1, "credits": [{"status":"available", "expires_at": NOW + 500}]}
+    client = Count()
+    row = module().force_profile("work", client=client, state_dir=tmp_path, now=NOW)
+    assert row["auto_reset"]["reason"] == "no_exact_credit"
+    assert not client.posts and not list(tmp_path.iterdir())

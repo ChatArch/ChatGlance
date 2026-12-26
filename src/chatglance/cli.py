@@ -181,7 +181,7 @@ def render_public_access(
 @click.option("--glance-bin", type=click.Path(path_type=Path, dir_okay=False), envvar="GLANCE_BIN", help="Glance executable for mandatory candidate validation.")
 @click.option("--service-name", default="chatarch-glance.service", envvar="CHATGLANCE_SERVICE_NAME", show_default=True, help="Existing systemd user service restarted at most once.")
 @click.option("--no-restart", is_flag=True, help="Publish validated artifacts without restarting the service.")
-@click.option("--scheduled", is_flag=True, help="Run existing per-account automatic policies; defaults to fresh CLI trees and publishing offline servers. No persistent switch is changed.")
+@click.option("--scheduled", is_flag=True, help="Use scheduled collection defaults, including fresh CLI trees. Never spend reset cards.")
 @click.option("--profiles", help="Explicit account profiles; otherwise use ChatEnv or the current snapshot.")
 @click.option("--actual-cli-tree/--no-actual-cli-tree", default=None, help="Probe released CLI trees for the first owner; default on for scheduled, off for manual.")
 @click.option("--allow-offline-regression/--no-allow-offline-regression", default=None, help="Publish truthful offline server probes with fenced last-good fields; default on for manual and scheduled refresh.")
@@ -199,7 +199,7 @@ def render_public_access(
 @click.option("--run-source", type=click.Choice(["native", "manual", "scheduled"]), hidden=True, help="Internal trusted entrypoint provenance; does not grant scheduled account actions.")
 @click.option("--json-output", is_flag=True, help="Emit a structured refresh result; partial failures exit 1.")
 def refresh(pages, runtime_home, glance_bin, service_name, no_restart, scheduled, profiles, actual_cli_tree, allow_offline_regression, run_source, json_output, **collection_options) -> None:
-    """Refresh configured pages natively; manual mode never redeems reset cards."""
+    """Refresh configured pages without spending reset cards."""
     from chatglance.codex_collector import parse_profiles
     from chatglance.refresh import CollectionOptions, RefreshError, refresh_runtime
     import yaml
@@ -587,7 +587,7 @@ register_subscriptions_cli(account_limits)
 @click.option("--host", default="127.0.0.1", show_default=True, help="Explicit IPv4 loopback or private-interface bind.")
 @click.option("--port", type=click.IntRange(1, 65535), default=5679, show_default=True)
 def serve_reset_controls(runtime_home: Path | None, public_origin: str, host: str, port: int) -> None:
-    """Serve authenticated reset switches on a reviewed bind; never redeem cards."""
+    """Serve the authenticated, confirmation-only reset-card panel."""
     from chatenv import get_paths
     from chatglance.reset_control import ControlError, serve_controls
     root = runtime_home.expanduser() if runtime_home is not None else get_paths().home_dir / "glance"
@@ -606,17 +606,17 @@ def serve_reset_controls(runtime_home: Path | None, public_origin: str, host: st
 @click.option("--timeout", type=click.FloatRange(min=0.1), default=20.0, show_default=True)
 @click.option("--reset-timeout", type=click.FloatRange(min=0.1), default=20.0, show_default=True)
 @click.option("--no-public-reset", is_flag=True, help="Skip the public reset calendar source.")
-@click.option("--reset-policies", default=None, help="Per-profile policy JSON; otherwise use process env / typed ChatEnv settings.")
+@click.option("--reset-policies", default=None, help="Legacy window selection for read-only collection. Cannot authorize redemption.")
 @click.option("--reset-base-url", default=None, help="Explicit HTTPS base for reset-card endpoints only.")
-@click.option("--execute-resets/--no-execute-resets", default=None, help="Default follows each account's enabled switch. Explicit --no-execute-resets is a one-call read-only inspection.")
+@click.option("--no-execute-resets", is_flag=True, hidden=True, expose_value=False)
 @click.option("--fail-on-profile-error", is_flag=True)
-def collect_account_limits(profiles, output_path, history_path, timeout, reset_timeout, no_public_reset, reset_policies, reset_base_url, execute_resets, fail_on_profile_error):
-    """Scan usage/reset cards without model requests and write a safe snapshot."""
+def collect_account_limits(profiles, output_path, history_path, timeout, reset_timeout, no_public_reset, reset_policies, reset_base_url, fail_on_profile_error):
+    """Read usage and reset cards without spending cards or requesting a model."""
     from chatglance.codex_collector import collect_account_limits as collect
     try:
         result = collect(profiles=profiles, output_path=output_path, history_path=history_path,
                          timeout=timeout, reset_timeout=reset_timeout, no_public_reset=no_public_reset,
-                         reset_policies=reset_policies, reset_base_url=reset_base_url, execute_resets=execute_resets)
+                         reset_policies=reset_policies, reset_base_url=reset_base_url, execute_resets=False)
     except (ValueError, OSError):
         raise click.ClickException("Account scan failed; verify collector settings and output path.") from None
     click.echo(f"wrote {output_path} profiles={len(result['codex'])} version={__version__}")
@@ -684,6 +684,26 @@ def update_account_limits_config(data_path: Path, config_path: Path, output_path
 @main.group()
 def runtime() -> None:
     """Maintain a durable Glance service runtime."""
+
+
+@runtime.group("backups")
+def runtime_backups() -> None:
+    """Rotate automatic configuration and snapshot backups."""
+
+
+@runtime_backups.command("rotate")
+@click.option("--runtime-home", type=click.Path(path_type=Path, file_okay=False), envvar="CHATGLANCE_RUNTIME_HOME")
+@click.option("--retention-days", type=click.IntRange(1, 36500), default=7, show_default=True)
+@click.option("--apply", is_flag=True, help="Remove expired automatic backups. Defaults to a preview.")
+def rotate_runtime_backups(runtime_home: Path | None, retention_days: int, apply: bool) -> None:
+    """Check dated backup files and refresh manifests before rotation."""
+    from .backup_rotation import rotate_backups
+    from .refresh import RefreshError
+    try:
+        result = rotate_backups(_history_home(runtime_home), retention_days=retention_days, apply=apply)
+    except (OSError, ValueError, RefreshError) as exc:
+        raise click.ClickException(str(exc)) from None
+    click.echo(json.dumps(result, indent=2))
 
 
 @runtime.group("history")

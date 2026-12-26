@@ -47,15 +47,15 @@ def render_forecast(forecast, threshold):
     )
     value = f"{number:g}%" if valid else "—"
     if not configured:
-        kind, message = "is-unknown", "未配置预测否决：仅展示，不参与执行判断"
+        kind, message = "is-unknown", "未配置参考值：仅展示，不参与执行判断"
     elif not valid:
-        kind, message = "is-unknown", "预测不可用：暂停自动用卡"
+        kind, message = "is-unknown", "预测不可用，仅展示历史信息"
     elif number > threshold:
-        kind, message = "is-veto", "预测否决：不用卡"
+        kind, message = "is-veto", "高于参考值"
     else:
-        kind, message = "is-clear", "未触发预测否决：仍需其余条件全部通过"
+        kind, message = "is-clear", "未超过参考值"
     rule = (
-        f"超过 {threshold:g}% 否决；缺失或超过2小时视为不可用。" if configured else ""
+        f"参考值 {threshold:g}%，缺失或超过2小时视为不可用。" if configured else ""
     )
     return (
         f'<aside class="reset-forecast {kind}" aria-label="未来24小时重置预测">'

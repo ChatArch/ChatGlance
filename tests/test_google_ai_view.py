@@ -76,7 +76,7 @@ def test_google_first_in_shared_list_without_codex_reset_permissions():
     assert output.count('id="google-ai"') == 1
     google, codex = output.split("</article>", 1)
     assert "example" in codex and "/_controls/?profile=example" in codex
-    assert "reset-card-panel" not in google and "自动用卡设置" not in google
+    assert "reset-card-panel" not in google and "强制用卡" not in google and "自动用卡" not in google
     summary, details = google.split("</summary>")
     assert 'data-account-state="ok"' in summary and 'data-account-key="google-ai"' in summary
     assert "Google AI Ultra 5×" in summary and "Antigravity · Gemini" in summary

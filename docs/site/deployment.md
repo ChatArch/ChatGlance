@@ -5,14 +5,14 @@
 ## 五层边界与兼容性
 
 1. Git 跟踪的源码负责公共模板、Python API 与文档。
-2. 安装的 **ChatGlance 0.5.10 wheel** 负责全部业务逻辑；服务入口不依赖 checkout。
+2. 安装的 **ChatGlance 0.5.11 wheel** 负责全部业务逻辑；服务入口不依赖 checkout。
 3. 单独维护的 **ChatArch/glance chatarch-v0.2.1** 负责网页、登录和会话；不需要新 Go 特性时兼容维护版 0.1.0。未修改上游不能作为登录后端的直接替代品。
 4. 标准 typed ChatEnv 保存敏感配置，home 下 `glance/` 保存私有运行配置、清单、快照与已校验二进制。
 5. 可选 Linux user-systemd 单元是薄入口；nginx 由操作者单独管理。
 
 多组织项目页在已登录且启用控制的布局中，将原有同源刷新图标放在组织筛选栏。单组织项目「概览」旁的原生刷新图标需要维护版 Go `chatarch-v0.2.1` 或更新版本的 `header-controls-url` 支持；旧二进制不能显示这个入口。Python 与 Go 版本独立，升级时先部署已校验的新 Go 二进制，再重渲染页面。
 
-完整 managed installer 仍以 Linux user systemd 为默认；macOS 不复用 Linux ownership manifest，可由操作者提供仅调用已安装 `chatglance refresh` / `runtime maintain` 原生入口的薄 LaunchAgent，并显式传入页面与 scheduled policy。Mac web 使用既有产品标签 `chatarch-glance.service`（同名 `~/Library/LaunchAgents/chatarch-glance.service.plist`）；其 `ProgramArguments` 必须是已安装 Python 的 `-m chatglance.cli runtime serve --runtime-home <审核过的绝对路径>`。内容变化时先核对该 plist/运行目录，有限等待 bootout 完成后再对同一 job bootstrap，并要求稳定的新 launchd PID 与配置内 web host/port 的 guest 首页 HTTP 就绪；bootstrap/就绪失败时有限尝试恢复同一 job，仍如实报告初次失败。不发送 raw signal，也不提供通用 service manager 或安装 LaunchAgent。init/渲染不依赖 systemd。安装不自动发布、迁移生产、启动服务、发现 SSH 主机或消费重置卡。本指南不是已完成生产切换的声明。
+完整 managed installer 仍以 Linux user systemd 为默认；macOS 不复用 Linux ownership manifest，可由操作者提供仅调用已安装 `chatglance refresh` / `runtime maintain` 原生入口的薄 LaunchAgent，并显式传入页面与 scheduled collection mode。Mac web 使用既有产品标签 `chatarch-glance.service`（同名 `~/Library/LaunchAgents/chatarch-glance.service.plist`）；其 `ProgramArguments` 必须是已安装 Python 的 `-m chatglance.cli runtime serve --runtime-home <审核过的绝对路径>`。内容变化时先核对该 plist/运行目录，有限等待 bootout 完成后再对同一 job bootstrap，并要求稳定的新 launchd PID 与配置内 web host/port 的 guest 首页 HTTP 就绪；bootstrap/就绪失败时有限尝试恢复同一 job，仍如实报告初次失败。不发送 raw signal，也不提供通用 service manager 或安装 LaunchAgent。init/渲染不依赖 systemd。安装不自动发布、迁移生产、启动服务、发现 SSH 主机或消费重置卡。本指南不是已完成生产切换的声明。
 
 0.5.1 可为只读实例单独渲染 `chatarch-glance.<name>.service` web 与 `chatarch-glance.<name>.refresh` 两个 launchd 模板。所属标签、运行目录、解释器和精确 `runtime serve` 参数写在私有实例清单中；刷新后只重启该实例 web，仍执行上述 owner/mode/PID/就绪/恢复核查。主站标签保持 `chatarch-glance.service`。模板输出仅供审查，CLI 不安装 LaunchAgent；Linux managed installer 仍是原有主站路径。
 
@@ -101,7 +101,7 @@ adopt 保留**完全相同签名 key 和所有 bcrypt hash**，因此既有登�
 
 `runtime import-env --file config/NAME.env` 或 `private/NAME.env` 只读取选定、runtime 相对路径下的**字面 env 赋值**，不执行 shell。仅导入 ChatGlance typed schema 字段及旧 `PROFILES` 到 `CHATGLANCE_ACCOUNT_LIMITS_PROFILES`；`MODELS` 和其他未知键只报告**键名**，不隐式迁移。冲突需要 `--replace-provider`。`--retire --apply` 私有备份源文件、写 active provider，typed 读回成功后才删除旧文件；确认逐账号策略/登录配置后才通过 `runtime install --retire-dropins --adopt-units --apply` 撤销旧 EnvironmentFile 覆盖。绝不把 unit drop-in 当脚本执行；回滚编号可恢复 provider/源文件字节。
 
-采用原服务名，避免 portable 与原服务重复运行。显式 `--scheduled` 才允许既有逐账号策略执行；首次默认关闭，重装省略选项时保持原页面/cadence/scheduled。选 account-limits 不等于授权消费。原生刷新共享锁、校验和发布后，只在内容变化时对所属 web 服务重启一次；不强制 `--no-restart`，不增加 scheduler/无条件第二次重启。install/update/maintenance 在 collector active、activating、reloading 时拒绝冲突。maintenance 仅显式开启。
+采用原服务名，避免 portable 与原服务重复运行。`--scheduled` 仅选择定时采集行为。首次默认关闭，重装省略选项时保持原页面/cadence/scheduled。所有刷新都不用卡。原生刷新共享锁、校验和发布后，只在内容变化时对所属 web 服务重启一次；不强制 `--no-restart`，不增加 scheduler/无条件第二次重启。install/update/maintenance 在 collector active、activating、reloading 时拒绝冲突。maintenance 仅显式开启。
 
 ## 控制、维护、更新与回滚
 

@@ -53,11 +53,11 @@ def test_custom_runtime_collection_and_cli_use_same_configuration_owner(tmp_path
     assert calls == [tmp_path, tmp_path]
 
 
-def test_legacy_control_acquires_owner_and_rechecks_first_migration(tmp_path, monkeypatch):
+def test_force_control_acquires_owner_and_rechecks_tracking(tmp_path, monkeypatch):
     store = EnvStore(get_paths(tmp_path).envs_dir)
     store.save_active(ChatGlanceConfig, {POLICY:'{"demo":{"enabled":false}}'})
     app = ControlApp(runtime_home=tmp_path/"custom-runtime", public_origin="https://dashboard.example", home=tmp_path, authenticate=lambda c: bool(c))
-    _, _, revision = app.flags("demo")
+    assert not hasattr(app, "change")
     calls = []
     @contextmanager
     def owner(home=None):
@@ -68,7 +68,7 @@ def test_legacy_control_acquires_owner_and_rechecks_first_migration(tmp_path, mo
         yield
     monkeypatch.setattr(subscriptions, "subscription_lock", owner, raising=False)
     with pytest.raises(ControlError):
-        app.change({"profile":"demo","scope":"account","enabled":"true","confirm":"enable","csrf":app.token("cookie"),"revision":revision}, "cookie", app.public_origin)
+        app.use_credit({"profile":"demo","action":"force","confirm":"force-one-credit","csrf":app.token("cookie")}, "cookie", app.public_origin)
     assert calls == [tmp_path]
     assert json.loads(store.load_active(ChatGlanceConfig)[POLICY])["demo"]["enabled"] is False
 
@@ -80,5 +80,5 @@ def test_busy_control_reports_no_action_not_invalid_request(tmp_path, monkeypatc
         raise refresh.RefreshError("owned by another operation")
         yield
     monkeypatch.setattr(subscriptions, "subscription_lock", busy)
-    result = app.use_credit({"profile":"demo","confirm":"use-one-credit","csrf":app.token("cookie")}, "cookie", app.public_origin)
+    result = app.use_credit({"profile":"demo","action":"force","confirm":"force-one-credit","csrf":app.token("cookie")}, "cookie", app.public_origin)
     assert result["state"] == "unmet" and result["reason"] == "busy"

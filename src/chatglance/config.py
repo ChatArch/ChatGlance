@@ -76,7 +76,7 @@ class ChatGlanceConfig(BaseEnvConfig):
 
     CHATGLANCE_ACCOUNT_LIMITS_RESET_POLICIES = EnvField(
         "CHATGLANCE_ACCOUNT_LIMITS_RESET_POLICIES", default="{}",
-        desc="Per-profile reset policy JSON: enabled, threshold_percent, min_remaining_seconds, optional target_window_seconds and skip_if_forecast_24h_above.",
+        desc="Legacy reset policy JSON. Only window selection is retained for display. Cannot authorize card use.",
     )
     CHATGLANCE_ACCOUNT_LIMITS_RESET_BASE_URL = EnvField(
         "CHATGLANCE_ACCOUNT_LIMITS_RESET_BASE_URL",

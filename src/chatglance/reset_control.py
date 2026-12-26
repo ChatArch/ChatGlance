@@ -1,31 +1,26 @@
-"""Authenticated same-origin configuration and explicit manual reset control."""
+"""Authenticated, same-origin status reads and explicitly confirmed one-credit use."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
 import hashlib
 import hmac
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, ip_address, ip_network
 import json
-import os
 from pathlib import Path
 import secrets
 import threading
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 import yaml
-from chatenv import EnvStore, get_paths
-from .config import ChatGlanceConfig, collection_settings
-from .codex_resets import _epoch, parse_policies
-from .codex_forecast import forecast_snapshot
+from .config import collection_settings
+from .codex_resets import _epoch
 from .reset_control_view import CONTROL_CSP, render_control_page
 
-POLICIES = "CHATGLANCE_ACCOUNT_LIMITS_RESET_POLICIES"
 PRIVATE_CONTROL_NETWORKS = tuple(
     ip_network(value) for value in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 )
@@ -102,41 +97,12 @@ def _remote_authenticator(url, authority=None):
     return authenticate
 
 
-def read_status_account(profile, policy, home, *, public_reset=True):
-    """Read the exact managed account; never evaluate an executing action."""
-    from .codex_collector import _managed_client_options, fetch_public_codex_reset
+def read_status_account(profile, home, options):
+    """Read only the selected management account, with no fallback credentials."""
     from .codex_resets import scan_profile
-    settings = collection_settings(home=home)
-    options = _managed_client_options(settings, [profile])
-    if options.get("token_service") != "CRS":
+    if options.get("token_service") != "CRS" or not callable(options.get("client_factory")):
         raise ControlError("账号映射不可用", 503)
-    forecast = (fetch_public_codex_reset(3).get("forecast")
-                if public_reset and policy.skip_if_forecast_24h_above is not None else None)
-    return scan_profile(profile, policy=policy, execute=False, home=home,
-                        timeout=8, forecast=forecast, **options)
-
-
-def _subscription_guard(operation):
-    """Serialize tracked-account writes and re-read selection after ownership."""
-    from functools import wraps
-    @wraps(operation)
-    def guarded(self, values, cookie, origin):
-        if origin != self.public_origin:
-            raise ControlError("拒绝跨站操作", 403)
-        from .subscriptions import parse_subscriptions, subscription_lock
-        from .refresh import RefreshError
-        try:
-            parse_subscriptions(collection_settings(home=self.home).get("subscriptions"))
-        except ValueError:
-            raise ControlError("账号跟踪配置不可用", 503) from None
-        try:
-            with subscription_lock(self.home):
-                return operation(self, values, cookie, origin)
-        except RefreshError:
-            if operation.__name__ == "use_credit":
-                return {"state": "unmet", "reason": "busy", "checked_at": _iso_time()}
-            raise ControlError("账号设置或采集正在使用配置锁，请稍后重试", 409) from None
-    return guarded
+    return scan_profile(profile, home=home, execute=False, timeout=8, **options)
 
 
 class ControlApp:
@@ -147,7 +113,6 @@ class ControlApp:
         public_origin,
         home=None,
         authenticate=None,
-        diagnose=None,
     ):
         from .instances import load_instance
         if load_instance(runtime_home, required=False):
@@ -163,14 +128,10 @@ class ControlApp:
             or origin.fragment
         ):
             raise ControlError("需要不含路径的 HTTPS 公共 origin")
-        from .workbench_mode import workbench_enabled
         self.runtime_home = Path(runtime_home)
-        self.workbench = workbench_enabled(self.runtime_home)
         self.public_origin = public_origin
         self.home = home
-        self.store = EnvStore(get_paths(home).envs_dir)
         self.authenticate = authenticate or glance_authenticator(runtime_home)
-        self.diagnose = diagnose
         self.tokens = {}
         self.lock = threading.RLock()
         self.status_locks = {}
@@ -184,26 +145,33 @@ class ControlApp:
         except Exception:
             return False
 
-    def flags(self, profile):
+    def binding(self, profile):
+        """Use the active subscription mapping as the only source of client identity."""
+        from .codex_collector import _managed_client_options
+        from .subscriptions import parse_subscriptions, selected_profiles
+
         try:
-            values = self.store.load_active(ChatGlanceConfig)
             settings = collection_settings(home=self.home)
-            from .subscriptions import parse_subscriptions, selected_profiles
-            if parse_subscriptions(settings.get("subscriptions")) is not None:
-                try:
-                    selected_profiles(settings, explicit=[profile])
-                except ValueError:
-                    raise ControlError("此账号已停止跟踪", 404) from None
-            policies = parse_policies(settings["reset_policies"])
-            if profile not in policies:
-                raise ControlError("未知账号", 404)
-            state = {"profile": profile, "policy": asdict(policies[profile])}
-            revision = hashlib.sha256(
-                json.dumps(state, sort_keys=True, separators=(",", ":")).encode()
-            ).hexdigest()
-            return values, policies, revision
-        except (OSError, ValueError, TypeError):
-            raise ControlError("无法读取自动用卡配置", 503) from None
+            registry = parse_subscriptions(settings.get("subscriptions"))
+            if registry is not None:
+                if profile not in selected_profiles(settings):
+                    raise ControlError("此账号未跟踪", 404)
+                row = registry[profile]
+                owner, account = row["crs_profile"], row["account_id"]
+            else:
+                # The legacy form still requires an explicit CRS account mapping.
+                accounts = json.loads(settings.get("crs_accounts") or "{}")
+                selected = selected_profiles(settings, fallback=accounts)
+                if not isinstance(accounts, dict) or profile not in accounts or profile not in selected:
+                    raise ControlError("此账号未跟踪", 404)
+                owner, account = settings.get("crs_profile"), accounts[profile]
+            options = _managed_client_options(settings, [profile])
+            if options.get("token_service") != "CRS" or not callable(options.get("client_factory")):
+                raise ControlError("账号映射不可用", 503)
+            identity = json.dumps([profile, owner, account], separators=(",", ":"))
+            return hashlib.sha256(identity.encode()).hexdigest(), options
+        except (OSError, ValueError, TypeError, KeyError):
+            raise ControlError("账号跟踪配置不可用", 503) from None
 
     def _snapshot_account(self, profile):
         fallback = {
@@ -214,7 +182,7 @@ class ControlApp:
         }
         try:
             path = self.runtime_home / "data/account-limits.json"
-            if path.stat().st_size > 2 * 1024 * 1024:
+            if path.is_symlink() or path.stat().st_size > 2 * 1024 * 1024:
                 return fallback
             data = json.loads(path.read_text())
             rows = data.get("codex", [])
@@ -239,22 +207,28 @@ class ControlApp:
             raise ControlError("状态缓存不可用", 503)
         return path
 
-    def account(self, profile):
+    def account(self, profile, binding=None):
+        binding = binding or self.binding(profile)[0]
         snapshot = self._snapshot_account(profile)
         try:
             path = self._status_path(profile)
             if not path.exists() or path.stat().st_size > 256 * 1024:
                 return snapshot
             cache = json.loads(path.read_text())
-            if not isinstance(cache, dict):
+            if not isinstance(cache, dict) or cache.get("binding") != binding:
                 return snapshot
             fresh = cache.get("account")
             if (not isinstance(fresh, dict) or fresh.get("profile") != profile
                     or fresh.get("status") != "ok"
                     or (_epoch(fresh.get("observed_at")) or 0) <= (_epoch(snapshot.get("observed_at")) or 0)):
                 return snapshot
-            return {**fresh, "status_refresh": {"checked_at": cache["checked_at"],
-                    "planned_at": snapshot.get("observed_at")}}
+            from .codex_collector import merge_history
+            history = [event for row in (fresh, snapshot)
+                       for event in (row.get("reset_history") or [])
+                       if isinstance(event, dict) and event.get("profile") == profile]
+            return {**fresh, "reset_history": merge_history(history, []),
+                    "status_refresh": {"checked_at": cache["checked_at"],
+                                       "planned_at": snapshot.get("observed_at")}}
         except (OSError, ValueError, TypeError, KeyError, ControlError):
             return snapshot
 
@@ -264,15 +238,15 @@ class ControlApp:
         if set(values) != {"profile", "csrf"}:
             raise ControlError("操作参数不完整")
         profile = values["profile"]
-        _, policies, _ = self.flags(profile)
-        self.consume_token(cookie, values["csrf"])
+        binding, options = self.binding(profile)
+        self.consume_token(cookie, values["csrf"], "refresh", binding)
         with self.lock:
             guard = self.status_locks.setdefault(profile, threading.Lock())
         if not guard.acquire(blocking=False):
-            return {"state": "busy", "error": "此账号已在刷新", "csrf": self.token(cookie)}
+            return {"state": "busy", "error": "此账号已在刷新", "csrf": self.token(cookie, "refresh", binding)}
         try:
             path = self._status_path(profile)  # path safety before remote reads
-            row = read_status_account(profile, policies[profile], self.home, public_reset=not self.workbench)
+            row = read_status_account(profile, self.home, options)
             if (not isinstance(row, dict) or row.get("profile") != profile
                     or row.get("status") != "ok" or not _epoch(row.get("observed_at"))):
                 raise ValueError("status unavailable")
@@ -280,19 +254,23 @@ class ControlApp:
                        "token_service", "observed_at", "last_successful_at", "windows",
                        "reset_credits", "reset_history", "auto_reset", "account_id"}
             row = {k: v for k, v in row.items() if k in allowed}
-            cache = {"account": row, "checked_at": row["observed_at"]}
+            cache = {"account": row, "checked_at": row["observed_at"], "binding": binding}
             if len(json.dumps(cache).encode()) > 256 * 1024:
                 raise ValueError("status too large")
             from .page_control import _atomic_json
             _atomic_json(path, cache)
             return {"state": "success", "checked_at": row["observed_at"],
-                    "csrf": self.token(cookie)}
+                    "csrf": self.token(cookie, "refresh", binding)}
         except Exception:
-            return {"state": "error", "error": "状态读取失败，旧数据保留", "csrf": self.token(cookie)}
+            return {"state": "error", "error": "状态读取失败，旧数据保留", "csrf": self.token(cookie, "refresh", binding)}
         finally:
             guard.release()
 
-    def token(self, cookie):
+    @staticmethod
+    def _scope(cookie, operation, binding):
+        return hashlib.sha256(json.dumps([cookie, operation, binding]).encode()).digest()
+
+    def token(self, cookie, operation=None, binding=None):
         with self.lock:
             now = time.monotonic()
             self.tokens = {
@@ -301,13 +279,13 @@ class ControlApp:
             if len(self.tokens) >= 128:
                 self.tokens.pop(next(iter(self.tokens)))
             nonce = secrets.token_urlsafe(24)
-            self.tokens[nonce] = (hashlib.sha256(cookie.encode()).hexdigest(), now + 600)
+            self.tokens[nonce] = (self._scope(cookie, operation, binding), now + 600)
             return nonce
 
-    def consume_token(self, cookie, token):
+    def consume_token(self, cookie, token, operation=None, binding=None):
         with self.lock:
             saved = self.tokens.pop(token, None)
-            actual = hashlib.sha256(cookie.encode()).hexdigest()
+            actual = self._scope(cookie, operation, binding)
             if (
                 not saved
                 or saved[1] <= time.monotonic()
@@ -316,139 +294,43 @@ class ControlApp:
                 raise ControlError("操作凭据已失效，请刷新小窗", 403)
 
     def page(self, profile, cookie):
-        _, policies, revision = self.flags(profile)
-        if profile not in policies:
-            raise ControlError("未知账号", 404)
-        diagnose = self.diagnose
-        if diagnose is None:
-            from .reset_decisions import diagnose_account
-
-            diagnose = diagnose_account
-        account = self.account(profile)
-        # The checklist is a record of the scheduled refresh that collected this
-        # snapshot. Opening the page must never create a later, display-only
-        # decision that disagrees with that refresh or implies a new redemption.
-        now = _epoch(account.get("observed_at")) or time.time()
-        # A pre-upgrade snapshot must not imply a public forecast is still available.
-        if self.workbench and isinstance(account.get("auto_reset"), dict):
-            account = {**account, "auto_reset": {**account["auto_reset"], "forecast": None}}
-        report = diagnose(account, policies[profile], execute_enabled=True, now=now)
-        auto = (
-            account.get("auto_reset")
-            if isinstance(account.get("auto_reset"), dict)
-            else {}
-        )
-        report["forecast"] = forecast_snapshot(auto.get("forecast"), now=now)
-        report["forecast_threshold"] = policies[profile].skip_if_forecast_24h_above
-        report["policy"] = asdict(policies[profile])
-        report["status_refresh"] = account.get("status_refresh", {})
-        token = self.token(cookie)
+        binding, _ = self.binding(profile)
         return render_control_page(
-            report,
-            token,
-            revision,
-            overridden=POLICIES in os.environ,
-            refresh_token=self.token(cookie),
-            workbench=self.workbench,
+            self.account(profile, binding),
+            self.token(cookie, "force", binding),
+            self.token(cookie, "refresh", binding),
         )
 
-    @_subscription_guard
-    def change(self, values, cookie, origin):
-        if origin != self.public_origin:
-            raise ControlError("拒绝跨站操作", 403)
-        required = {"profile", "scope", "enabled", "csrf", "revision"}
-        if not required <= values.keys() or values.keys() - required - {"confirm"}:
-            raise ControlError("操作参数不完整")
-        if values["scope"] != "account" or values["enabled"] not in (
-            "true",
-            "false",
-        ):
-            raise ControlError("仅支持显式开启或关闭")
-        enabled = values["enabled"] == "true"
-        if enabled and values.get("confirm") != "enable":
-            raise ControlError("开启操作需要明确确认")
-        with self.lock:
-            self.consume_token(cookie, values["csrf"])
-            current, policies, revision = self.flags(values["profile"])
-            if values["profile"] not in policies:
-                raise ControlError("未知账号", 404)
-            if values["revision"] != revision:
-                raise ControlError("配置已变化，请刷新后重试", 409)
-            if POLICIES in os.environ:
-                raise ControlError("存在进程环境覆写，网页不能修改有效设置", 409)
-            updated = dict(current)
-            key = POLICIES
-            raw = json.loads(current.get(POLICIES, "{}"))
-            raw[values["profile"]]["enabled"] = enabled
-            updated[key] = json.dumps(raw, ensure_ascii=False, separators=(",", ":"))
-            try:
-                self.store.save_active(ChatGlanceConfig, updated)
-                readback = self.store.load_active(ChatGlanceConfig)
-                if readback.get(key) != updated[key] or any(
-                    readback.get(k) != v for k, v in current.items() if k != key
-                ):
-                    raise ValueError
-            except (OSError, ValueError, TypeError):
-                raise ControlError("配置写入或回读失败，请刷新核对", 503) from None
-            print(
-                json.dumps(
-                    {
-                        "event": "reset-control-switch",
-                        "profile": values["profile"],
-                        "scope": values["scope"],
-                        "enabled": enabled,
-                        "verified": True,
-                    }
-                ),
-                flush=True,
-            )
-
-    @_subscription_guard
     def use_credit(self, values, cookie, origin):
+        """Only an exact, confirmed force request can reach the consuming adapter."""
+        from .codex_resets import force_profile
+        from .refresh import RefreshError
+        from .subscriptions import subscription_lock
+
         if origin != self.public_origin:
             raise ControlError("拒绝跨站操作", 403)
-        normal = set(values) == {"profile", "csrf", "confirm"} and values["confirm"] == "use-one-credit"
-        force = (set(values) == {"profile", "csrf", "action", "confirm"}
-                 and values["action"] == "force" and values["confirm"] == "force-one-credit")
-        if not (normal or force):
-            raise ControlError("操作参数不完整")
-        with self.lock:
-            self.consume_token(cookie, values["csrf"])
-        _, policies, _ = self.flags(values["profile"])
-        policy = policies[values["profile"]]
-        from .codex_collector import _managed_client_options, fetch_public_codex_reset
-        from .codex_resets import force_profile, scan_profile
-        settings = collection_settings(home=self.home)
+        if (set(values) != {"profile", "csrf", "action", "confirm"}
+                or values["action"] != "force" or values["confirm"] != "force-one-credit"):
+            raise ControlError("必须确认强制使用一张卡")
+        profile = values["profile"]
         try:
-            options = _managed_client_options(settings, [values["profile"]])
-            if options.get("token_service") != "CRS":
-                raise ValueError
-        except (ValueError, TypeError, KeyError):
-            raise ControlError("账号映射不可用") from None
-        if not force and not policy.enabled:
-            return {"state": "unmet", "reason": "disabled", "checked_at": _iso_time()}
-        forecast = (fetch_public_codex_reset(3).get("forecast")
-                    if not self.workbench and not force and policy.skip_if_forecast_24h_above is not None else None)
-        if force:
-            row = force_profile(values["profile"], policy=policy,
-                                home=self.home, timeout=8, **options)
-        else:
-            row = scan_profile(values["profile"], policy=policy, execute=True,
-                               home=self.home, timeout=8, forecast=forecast,
-                               require_exact_credit=True, **options)
-        auto = row["auto_reset"]
-        status = auto["status"]
-        reason = auto["reason"] if status == "conditions_not_met" else status
-        allowed = {"reset_verified", "disabled", "query_failed", "no_credit",
-                   "no_exact_credit", "conditions_not_met", "query_failed_or_stale",
-                   "credits_unknown", "forecast_unavailable", "forecast_above_threshold",
-                   "target_window_missing", "target_window_ambiguous", "cooldown",
-                   "already_processed", "blocked_pending", "uncertain", "state_error",
-                   "conditions_expired", "nothing_to_reset", "pending"}
+            # Recheck the selected account under the same lock as tracking mutations.
+            with subscription_lock(self.home):
+                binding, options = self.binding(profile)
+                self.consume_token(cookie, values["csrf"], "force", binding)
+                row = force_profile(profile, home=self.home, timeout=8, **options)
+        except RefreshError:
+            return {"state": "unmet", "reason": "busy", "checked_at": _iso_time()}
+
+        result = row["auto_reset"]
+        reason = result.get("reason") if result["status"] == "conditions_not_met" else result["status"]
+        allowed = {"reset_verified", "query_failed", "no_credit", "no_exact_credit",
+                   "query_failed_or_stale", "credits_unknown", "blocked_pending", "uncertain",
+                   "state_error", "conditions_expired", "nothing_to_reset", "pending"}
         if reason not in allowed:
             reason = "unavailable"
         state = ("success" if reason == "reset_verified" else
-                 "uncertain" if reason in {"uncertain", "blocked_pending", "state_error", "pending"}
+                 "uncertain" if reason in {"uncertain", "blocked_pending", "state_error", "pending", "unavailable"}
                  else "unmet")
         return {"state": state, "reason": reason, "checked_at": row["observed_at"],
                 "available_count": row["reset_credits"]["available_count"],
@@ -469,7 +351,6 @@ def make_control_server(
     port=5679,
     home=None,
     authenticate=None,
-    diagnose=None,
 ):
     try:
         host = validated_private_host(host)
@@ -494,7 +375,7 @@ def make_control_server(
             check = _remote_authenticator(f"http://{bind}:{web_port}/api/workbench/authorized", authority)
         apps[authority] = (
             ControlApp(runtime_home=runtime_home, public_origin=origin, home=home,
-                       authenticate=check, diagnose=diagnose),
+                       authenticate=check),
             PageControlApp(runtime_home, origin),
         )
 
@@ -511,7 +392,6 @@ def make_control_server(
             status,
             body="",
             *,
-            location=None,
             content_type="text/html; charset=utf-8",
             csp=CONTROL_CSP,
         ):
@@ -525,8 +405,6 @@ def make_control_server(
                 csp,
             )
             self.send_header("X-Content-Type-Options", "nosniff")
-            if location:
-                self.send_header("Location", location)
             self.end_headers()
             self.wfile.write(payload)
 
@@ -553,6 +431,8 @@ def make_control_server(
 
         def check_auth(self):
             app, _ = self.services()
+            if len(self.headers.get_all("Cookie", [])) != 1:
+                raise ControlError("请先登录一览台后重新打开小窗", 401)
             cookie = self.headers.get("Cookie", "")
             if not app.authorized(cookie):
                 raise ControlError("请先登录一览台后重新打开小窗", 401)
@@ -594,7 +474,7 @@ def make_control_server(
             except PageControlError as error:
                 self.handle_error(ControlError(str(error), error.status))
             except Exception:
-                self.handle_error(ControlError("判据暂不可用，请稍后刷新", 503))
+                self.handle_error(ControlError("重置卡信息暂不可用，请稍后刷新", 503))
 
         def do_POST(self):
             try:
@@ -621,7 +501,7 @@ def make_control_server(
                         result = {"state": "saved", **publish_notes(page_app.root, values["alias"], values["note"], values["revision"])}
                     self.respond(200, json.dumps(result, ensure_ascii=False), content_type="application/json")
                     return
-                if target.query or target.path not in ("/toggle", "/use-credit", "/refresh-status"):
+                if target.query or target.path not in ("/use-credit", "/refresh-status"):
                     raise ControlError("操作不存在", 404)
                 cookie = self.check_auth()
                 self.require_module("account-limits")
@@ -641,15 +521,14 @@ def make_control_server(
                 if any(len(value) != 1 for value in raw.values()):
                     raise ControlError("不接受重复参数")
                 values = {key: value[0] for key, value in raw.items()}
+                if len(self.headers.get_all("Origin", [])) != 1:
+                    raise ControlError("拒绝跨站操作", 403)
                 if target.path == "/refresh-status":
                     result = app.refresh_status(values, cookie, self.headers.get("Origin"))
                     self.respond(200, json.dumps(result, ensure_ascii=False), content_type="application/json")
                 elif target.path == "/use-credit":
                     result = app.use_credit(values, cookie, self.headers.get("Origin"))
                     self.respond(200, json.dumps(result), content_type="application/json")
-                else:
-                    app.change(values, cookie, self.headers.get("Origin"))
-                    self.respond(303, location="./?" + urlencode({"profile": values["profile"]}))
             except ControlError as error:
                 if urlsplit(self.path).path == "/refresh-status":
                     self.respond(error.status, '{"state":"error","error":"刷新请求未获授权，请重新打开小窗"}', content_type="application/json")

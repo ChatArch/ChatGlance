@@ -75,8 +75,8 @@ chatglance refresh account-limits --runtime-home "$HOME/.chatarch/glance" --no-p
 ```
 
 This native installed CLI is the reusable collector, renderer, validator and
-publisher; a task-local probe is not a deployment script. Manual mode reads
-only and does not execute account reset policies. The existing web service
+publisher; a task-local probe is not a deployment script. Both manual and scheduled refreshes
+only read the status of reset credits. The existing web service
 reloads the changed Glance YAML; check the refresh journal's `published`
 field and `data/account-limits.json` resource status/`last_successful_at`, not
 just CLI exit zero. A partial exit can reflect a separate account failure even

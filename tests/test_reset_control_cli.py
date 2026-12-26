@@ -104,3 +104,12 @@ def test_control_path_flows_from_shared_schema_into_snapshot(tmp_path, monkeypat
         execute_resets=False,
     )
     assert result["reset_control_path"] == "/_controls/"
+
+
+def test_click_rejects_removed_auto_consumption_switch(tmp_path):
+    target = tmp_path / "should-not-exist.json"
+    result = CliRunner().invoke(main, [
+        "account-limits", "collect", "--execute-resets", "--output", str(target),
+    ])
+    assert result.exit_code == 2 and "No such option" in result.output
+    assert not target.exists()

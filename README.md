@@ -23,7 +23,7 @@ ChatGlance 为个人工作台和 Glance 仪表盘采集项目、服务器、站�
 在主站的 Python 3.10 或更新环境中安装。只需工作台时选 `ChatGlance[web]`。下面的命令同时安装只读 Server 所需的 ChatServe 0.2.2 或兼容的 0.2.x 版本。
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.10'
+python -m pip install 'ChatGlance[web,server]==0.5.11'
 chatglance --version
 chatglance --tree
 ```
@@ -37,9 +37,9 @@ chatglance --tree
 - 主站订阅页可通过 ChatBrowser 查看 Gemini API 免费层各模型过去 1 天的峰值与上限。配置见[工作台](docs/site/workbench.md)。ChatGlance 无需读取 Gemini 密钥。
 - 主站登录后的订阅页可显示 Azure for Students、ChatGPT Pro API 额度与 XMRth 流量。`chatclash-xmrth` 通过 SSH 只读获取摘要和每日签到回执，超过 90 分钟提示过期。登录和签到由远端 ChatClash 负责。来源示例见[资源配置](examples/resource-subscriptions.example.yml)。
 
-## 重置判据与人工开关
+## 账号重置卡
 
-订阅卡片默认折叠重置卡信息。每个账号只有一个“自动用卡”开关，并纳入同一执行清单与暂停/等待/就绪状态；继承网站字体和配色。开启须明确确认。登录后的控制小窗提供独立的“检查并用卡”与“强制用一张卡”，后者须单独确认且不修改自动策略；详见 [重置控制](docs/reset-controls.md)。
+展开账号后可查看卡片和额度。只保留手动确认的 **强制用一张卡**，所有采集和定时刷新均不用卡。详见[重置控制](docs/reset-controls.md)。
 
 ## CRS 托管订阅（0.1.13）
 
@@ -50,7 +50,7 @@ chatglance --tree
 ChatEnv 可以保存多个 CRS 命名 profile；每条跟踪记录现在独立绑定 `crs_profile + account_id`，不再要求所有账号共用同一把 Key。先通过 ChatCRS/CRS 管理面准备受限的命名 profile，再用原生命令管理跟踪：
 
 ```bash
-# 默认只预览，--execute 才保存；新账号自动用卡默认关闭
+# 默认预览，--execute 才保存跟踪配置
 chatglance account-limits subscriptions add work --crs-profile reader-work --account-id account-01
 chatglance account-limits subscriptions add work --crs-profile reader-work --account-id account-01 --execute
 chatglance account-limits subscriptions list --json-output
@@ -79,7 +79,7 @@ sources:
 
 主站登录后的订阅页支持 Azure for Students 和 ChatGPT Pro 的 API 赠金，可与阿里云流量卡同时启用。参照[配置示例](examples/resource-subscriptions.example.yml)启用对应来源，并让 ChatBrowser 每天将[额度快照](docs/infra.md#browser-credit-cards-optional)写入运行目录。工作台下次加载订阅页时就能看到新结果，页面会分别显示采集时间和官方数据截至日期。采集失败或超过 36 小时未成功时，卡片提示原因并保留上次核实的余额。Azure 仍支持人工快照。Pro 的 `monthly_usd` 只标明计划额度，首次成功采集前余额显示为未知。
 
-工作台从 0.5.9 起移除重置日历，已有页面保留其他组件的顺序和宽度。订阅页仍可查看各账号额度窗口的重置时间、重置卡、自动用卡设置及最近状态。工作台停止查询公开重置记录和预测。若账号设置了预测阈值，自动用卡和普通检查用卡仍会因缺少预测而被阻止。原生 Go 站点的日历保持原状。
+工作台从 0.5.9 起移除重置日历，账号窗口的重置时间、重置卡和最近状态仍可查看。原生 Go 站点的日历保持原状。
 
 ## 可选页面的只读实例（0.5.1）
 
@@ -108,7 +108,7 @@ chatglance runtime instance render-launchd --runtime-home "$CHATARCH_HOME/glance
 - `docs/site/deployment.md`：公共可携带部署指南；机器特有拓扑、密钥与现场验收保留在仓库外。
 - `examples/server-inventory.example.yml` / `examples/site-services.example.yml`：可提交的脱敏 inventory 配置示例；真实 inventory 放在 runtime config 目录。
 - `chatglance refresh [PAGES]...`：安装包内置的采集、候选校验与发布入口，不依赖源码 checkout 或机器本地业务脚本。
-- `chatglance refresh --scheduled`：供现有 timer 调用的显式计划运行方式；保留每账号自动策略和统一锁。
+- `chatglance refresh --scheduled` 使用定时采集默认值，与手动刷新共用互斥锁，均不消耗重置卡。
 - `README.md` / `README.en.md` / `CHANGELOG.md`：对外/协作入口；避免写入 live auth、token、password hash 或代理凭据。
 
 ## 当前能力
@@ -186,13 +186,13 @@ chatglance refresh projects sites
 - `--no-restart` 只更新产物；`--json-output` 输出含同一 `run_id` 的机器可读结果。服务器离线默认发布真实当前状态，并只在身份一致时保留标旧的 last-good 硬件；需要旧式整页阻止时显式使用 `--no-allow-offline-regression`。
 - 项目页默认复用**相同发行版本、包名和命令入口**的 CLI 树证据，避免每次手动刷新都安装所有包；`--actual-cli-tree` 才重新探测当前发行包。
 
-手动与定时刷新都直接调用安装包 CLI。迁移后停用机器本地和源码目录下的旧业务脚本入口；外部仅保留 ChatEnv/密钥、inventory、数据与薄 systemd 配置。手动刷新不改变既有自动重置策略，也不消费卡片；CRS 托管模式由服务端续期上游 OAuth；旧本地 Codex 模式仍由 ChatCRS 的标准 ChatEnv 流程处理。
+手动与定时刷新都直接调用安装包 CLI。迁移后停用机器本地和源码目录下的旧业务脚本入口；外部仅保留 ChatEnv/密钥、inventory、数据与薄 systemd 配置。两种刷新都不消费卡片；CRS 托管模式由服务端续期上游 OAuth；旧本地 Codex 模式仍由 ChatCRS 的标准 ChatEnv 流程处理。
 
 ```bash
 chatglance refresh --scheduled --runtime-home "$HOME/.chatarch/glance" --json-output
 ```
 
-账号请求使用 profile 中的反向代理 Base URL，ChatCRS 忽略所有本地 Proxy；不在刷新命令前调用 `proxy_on`。可用 `--server-inventory`、`--sites-inventory`、`--gatus-db` 和其他采集参数显式选择非敏感配置。只读诊断不要传 `--scheduled`。
+账号请求使用 profile 中的反向代理 Base URL，ChatCRS 忽略所有本地 Proxy；不在刷新命令前调用 `proxy_on`。可用 `--server-inventory`、`--sites-inventory`、`--gatus-db` 和其他采集参数显式选择非敏感配置。
 
 网站服务默认省略 `cover_url`，使用内置 SVG，地址标签来自实际 `public_url`；域名与 Uptime 默认入口通过 runtime inventory 或已有 ChatEnv profile 管理，见[网站服务配置](docs/site-services.md)。用原生 `chatglance refresh sites` 刷新，不依赖仓库脚本或图床。
 
@@ -357,26 +357,21 @@ chatglance runtime status
 仅精确匹配的 profile 覆盖额度探测模型；其他 profile、usage GET、凭据和账号名单不变。未设置、空白对象或空白模型值时保留 ChatCRS 默认模型；无效 JSON/非字符串模型返回采集错误。模型 404 不等于 token 失效，应先检查模型可用性，不要反复轮换凭据。
 
 
-## Codex 重置卡与自动扫描
+## 重置卡
 
-订阅详情按账号显示可用卡数、最近到期和最近动作。卡片中的“自动用卡设置”打开独立账号小窗，只有一个自动用卡开关；小窗展示上一次计划刷新的独立条件结果和时间，打开或刷新小窗不会重新判断、更不会立即兑换。
+展开一个 Codex 账号，选择 **强制用卡…** 可查看该账号的额度、可用卡数、到期时间和最近记录。点击 **刷新状态** 只查询数据。只有点击 **强制用一张卡** 并确认后，服务端才会尝试使用一张卡。取消、查看、刷新和计划任务都不会用卡。
 
-默认规则是：主额度窗口已用量 **至少95%**、距下一次自然重置 **超过24小时**、可用卡数 **大于0**，三项同时满足才可用卡。primary/secondary按实际时间判断，不假设哪个是周窗口；额外模型限额不触发。每个profile独立配置，缺省关闭；没有额外的全局开关。
+服务端核对登录、同源请求、账号绑定、一次性操作凭据、当前额度和卡片标识。CRS 管理凭据必须已有所选账号的消费权限。请求处理中或当前窗口存在未确认结果时，拒绝重复消费。超时后不要立即重试。历史读数不授权用卡。
+
+0.5.11 起移除自动和按条件用卡。旧配置的 `enabled`、预测和用量阈值不能触发消费。旧网页需重载。正向参数 `--execute-resets` 已移除。旧脚本可删除 `--no-execute-resets`。
+
+## 自动备份轮转
+
+在 `config/backups` 中，刷新批次保存被替换的旧页面和数据，便于回退。先预览，再将第二条命令加入定时任务。默认保留最近 7×24 小时的副本。
 
 ```bash
-chatglance account-limits collect --profiles "work personal" --output account-limits.json --no-execute-resets
-chatglance account-limits render-page --data account-limits.json --output account-limits-page.yml
+chatglance runtime backups rotate --runtime-home "$HOME/.chatarch/glance"
+chatglance runtime backups rotate --runtime-home "$HOME/.chatarch/glance" --retention-days 7 --apply
 ```
 
-后端设置可来自进程环境或ChatEnv的ChatGlance schema，明确CLI值优先：
-
-```dotenv
-CHATGLANCE_ACCOUNT_LIMITS_RESET_POLICIES={"work":{"enabled":false,"threshold_percent":95,"min_remaining_seconds":86400},"personal":{"enabled":false}}
-CHATGLANCE_ACCOUNT_LIMITS_RESET_BASE_URL=https://chatgpt.com/backend-api
-```
-
-某账号的`enabled=true`即允许该账号在全部条件满足时自动用卡，不影响其他账号。只读检查传`--no-execute-resets`；`chatglance refresh`也始终不消费。旧全局字段须先迁移，见[重置控制](docs/reset-controls.md)。reset base是可选的显式覆盖，只用于重置卡接口，usage保留Codex profile的base；网络/代理由部署环境提供。
-
-每次计划刷新先读取额度和卡片，再按本轮数据判断。只有全部条件满足时才在该次刷新中POST兑换，绝不另起动态重置计时器。手动刷新和查看小窗都不消费。缺字段、失败或陈旧数据不触发用卡；页面保留上次计划检查的通过/未通过结果和时间。相同账号及别名共享持久化去重记录，位于ChatArch home下的`chatglance/`；先落盘请求ID再POST，一轮至多一张，结果不明停止自动重试并明确显示“结果未确认，已阻止重复用卡”。只有明确reset结果且GET读回卡数下降、用量恢复才报成功。用卡会改变自然重置日期，不会购买Credits。
-
-Python接口：`chatglance.codex_collector.collect_account_limits`、`chatglance.codex_resets.scan_profile`、`ResetPolicy`。发布包拥有采集逻辑，旧脚本仅为薄入口。
+只按 UTC 文件名计算年龄。满七天的旧版 `glance.yml.<时间>.bak` 和清单完整、仅含常规发布文件的 `refresh-<时间>` 目录可轮转。跳过手工归档、部署配置变更、链接、未知文件和不完整批次。应用时与刷新共用互斥锁。若刷新正在运行，等下一轮重试。当前文件、重置卡账本和独立发布回退包不参与。运行记录另由 `runtime history prune` 管理。

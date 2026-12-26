@@ -16,14 +16,14 @@ chatglance
 │   ├── render-public [--config CONFIG-PATH] [--inventory INVENTORY-PATH] [--config-output CONFIG-OUTPUT] [--inventory-output INVENTORY-OUTPUT] [--host HOST] [--port PORT]  # Write public config and inventory candidates without publishing them.
 │   └── render-single-origin-optional-login [--config CONFIG-PATH] [--inventory INVENTORY-PATH] [--output OUTPUT-PATH]  # Write a private single-instance optional-login candidate without publishing it.
 ├── account-limits  # Render the `订阅详情` Glance page.
-│   ├── collect [--profiles PROFILES] [--output OUTPUT-PATH] [--history HISTORY-PATH] [--timeout TIMEOUT] [--reset-timeout RESET-TIMEOUT] [--no-public-reset] [--reset-policies RESET-POLICIES] [--reset-base-url RESET-BASE-URL] [--execute-resets] [--fail-on-profile-error]  # Scan usage/reset cards without model requests and write a safe snapshot.
-│   ├── control-serve [--runtime-home RUNTIME-HOME] [--public-origin PUBLIC-ORIGIN] [--host HOST] [--port PORT]  # Serve authenticated reset switches on a reviewed bind; never redeem cards.
+│   ├── collect [--profiles PROFILES] [--output OUTPUT-PATH] [--history HISTORY-PATH] [--timeout TIMEOUT] [--reset-timeout RESET-TIMEOUT] [--no-public-reset] [--reset-policies RESET-POLICIES] [--reset-base-url RESET-BASE-URL] [--fail-on-profile-error]  # Read usage and reset cards without spending cards or requesting a model.
+│   ├── control-serve [--runtime-home RUNTIME-HOME] [--public-origin PUBLIC-ORIGIN] [--host HOST] [--port PORT]  # Serve the authenticated, confirmation-only reset-card panel.
 │   ├── json [--data DATA-PATH] [--output OUTPUT-PATH]  # Write normalized, redacted account/quota JSON.
 │   ├── render-page [--data DATA-PATH] [--output OUTPUT-PATH] [--page-name PAGE-NAME] [--page-slug PAGE-SLUG] [--widget-title WIDGET-TITLE]  # Write the `订阅详情` page YAML from account-limits JSON.
 │   ├── subscriptions [--env-profile ENV-PROFILE] [--home HOME]  # Manage explicit CRS account tracking; not credential or reset permissions.
 │   │   ├── add <NAME> [--crs-profile CRS-PROFILE] [--account-id ACCOUNT-ID] [--enabled] [--tag TAG] [--execute] [--json-output]  # Register an account through an existing profile; never rewrite its Key.
 │   │   ├── disable <NAME> [--execute] [--json-output]  # Pause tracking and deny stale account controls.
-│   │   ├── enable <NAME> [--execute] [--json-output]  # Resume tracking without enabling automatic card use.
+│   │   ├── enable <NAME> [--execute] [--json-output]  # Resume read-only tracking.
 │   │   ├── list [--all] [--json-output]  # List tracked account/profile references without reading credentials.
 │   │   └── remove <NAME> [--execute] [--json-output]  # Stop tracking; retain history, policy and the label identity fence.
 │   └── update-config [--data DATA-PATH] [--config CONFIG-PATH] [--output OUTPUT-PATH] [--page-name PAGE-NAME] [--page-slug PAGE-SLUG] [--widget-title WIDGET-TITLE]  # Write a config copy with the generated account-limits page replaced.
@@ -35,9 +35,11 @@ chatglance
 │   ├── collect [--owner OWNER] [--repo-list-json REPO-LIST-JSON] [--baseline-data BASELINE-DATA] [--output OUTPUT-PATH] [--uvx-bin UVX-BIN] [--limit LIMIT] [--workers WORKERS] [--timeout TIMEOUT] [--actual-cli-tree] [--cli-tree-timeout CLI-TREE-TIMEOUT]  # Write refreshed project inventory JSON from read-only GitHub metadata.
 │   ├── render-page [--data DATA-PATH] [--output OUTPUT-PATH] [--page-name PAGE-NAME]  # Write the `项目` page YAML from inventory JSON.
 │   └── update-config [--data DATA-PATH] [--config CONFIG-PATH] [--output OUTPUT-PATH] [--page-name PAGE-NAME]  # Write a config copy with the generated project page replaced.
-├── refresh [PAGES...] [--runtime-home RUNTIME-HOME] [--glance-bin GLANCE-BIN] [--service-name SERVICE-NAME] [--no-restart] [--scheduled] [--profiles PROFILES] [--actual-cli-tree] [--allow-offline-regression] [--projects-owner PROJECTS-OWNER] [--project-workers PROJECT-WORKERS] [--uvx-bin UVX-BIN] [--cli-tree-timeout CLI-TREE-TIMEOUT] [--server-inventory SERVER-INVENTORY] [--sites-inventory SITES-INVENTORY] [--gatus-db GATUS-DB] [--account-timeout ACCOUNT-TIMEOUT] [--reset-timeout RESET-TIMEOUT] [--no-public-reset] [--reset-base-url RESET-BASE-URL] [--json-output]  # Refresh configured pages natively; manual mode never redeems reset cards.
+├── refresh [PAGES...] [--runtime-home RUNTIME-HOME] [--glance-bin GLANCE-BIN] [--service-name SERVICE-NAME] [--no-restart] [--scheduled] [--profiles PROFILES] [--actual-cli-tree] [--allow-offline-regression] [--projects-owner PROJECTS-OWNER] [--project-workers PROJECT-WORKERS] [--uvx-bin UVX-BIN] [--cli-tree-timeout CLI-TREE-TIMEOUT] [--server-inventory SERVER-INVENTORY] [--sites-inventory SITES-INVENTORY] [--gatus-db GATUS-DB] [--account-timeout ACCOUNT-TIMEOUT] [--reset-timeout RESET-TIMEOUT] [--no-public-reset] [--reset-base-url RESET-BASE-URL] [--json-output]  # Refresh configured pages without spending reset cards.
 ├── runtime  # Maintain a durable Glance service runtime.
 │   ├── adopt [--runtime-home RUNTIME-HOME] [--public-origin PUBLIC-ORIGIN] [--control-port CONTROL-PORT] [--replace-provider] [--apply]  # Import existing login accounts into typed ChatEnv without losing pages.
+│   ├── backups  # Rotate automatic configuration and snapshot backups.
+│   │   └── rotate [--runtime-home RUNTIME-HOME] [--retention-days RETENTION-DAYS] [--apply]  # Check dated backup files and refresh manifests before rotation.
 │   ├── check [--runtime-home RUNTIME-HOME] [--live]  # Validate the selected web runtime and report deployment evidence.
 │   ├── controls [--runtime-home RUNTIME-HOME] [--host HOST]  # Run explicitly provisioned authenticated controls.
 │   ├── history  # Inspect and prune package-owned refresh run history.
@@ -95,14 +97,14 @@ chatglance
 │   ├── render-public  # Write public config and inventory candidates without publishing them.
 │   └── render-single-origin-optional-login  # Write a private single-instance optional-login candidate without publishing it.
 ├── account-limits  # Render the `订阅详情` Glance page.
-│   ├── collect  # Scan usage/reset cards without model requests and write a safe snapshot.
-│   ├── control-serve  # Serve authenticated reset switches on a reviewed bind; never redeem cards.
+│   ├── collect  # Read usage and reset cards without spending cards or requesting a model.
+│   ├── control-serve  # Serve the authenticated, confirmation-only reset-card panel.
 │   ├── json  # Write normalized, redacted account/quota JSON.
 │   ├── render-page  # Write the `订阅详情` page YAML from account-limits JSON.
 │   ├── subscriptions  # Manage explicit CRS account tracking; not credential or reset permissions.
 │   │   ├── add  # Register an account through an existing profile; never rewrite its Key.
 │   │   ├── disable  # Pause tracking and deny stale account controls.
-│   │   ├── enable  # Resume tracking without enabling automatic card use.
+│   │   ├── enable  # Resume read-only tracking.
 │   │   ├── list  # List tracked account/profile references without reading credentials.
 │   │   └── remove  # Stop tracking; retain history, policy and the label identity fence.
 │   └── update-config  # Write a config copy with the generated account-limits page replaced.
@@ -114,9 +116,11 @@ chatglance
 │   ├── collect  # Write refreshed project inventory JSON from read-only GitHub metadata.
 │   ├── render-page  # Write the `项目` page YAML from inventory JSON.
 │   └── update-config  # Write a config copy with the generated project page replaced.
-├── refresh  # Refresh configured pages natively; manual mode never redeems reset cards.
+├── refresh  # Refresh configured pages without spending reset cards.
 ├── runtime  # Maintain a durable Glance service runtime.
 │   ├── adopt  # Import existing login accounts into typed ChatEnv without losing pages.
+│   ├── backups  # Rotate automatic configuration and snapshot backups.
+│   │   └── rotate  # Check dated backup files and refresh manifests before rotation.
 │   ├── check  # Validate the selected web runtime and report deployment evidence.
 │   ├── controls  # Run explicitly provisioned authenticated controls.
 │   ├── history  # Inspect and prune package-owned refresh run history.

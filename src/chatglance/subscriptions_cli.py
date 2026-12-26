@@ -43,7 +43,7 @@ def register_subscriptions_cli(parent):
     @click.argument("name")
     @click.option("--crs-profile", required=True, help="Existing CRS profile with its scoped management Key.")
     @click.option("--account-id", required=True, help="Exact CRS account ID; not an OAuth identity.")
-    @click.option("--enabled/--disabled", default=True, help="Tracking only; new automatic-use policy stays disabled.")
+    @click.option("--enabled/--disabled", default=True, help="Enable tracking on creation. Tracking never spends cards.")
     @click.option("--tag", default=None, help="Optional safe display tag, such as Plus or Pro.")
     @click.option("--execute", is_flag=True, help="Persist the tracking change; otherwise plan only.")
     @click.option("--json-output", is_flag=True)
@@ -54,7 +54,7 @@ def register_subscriptions_cli(parent):
              account_id=account_id, enabled=enabled, tag=tag, execute=execute, **ctx.obj["subscription_config"])
 
     for action, description in (
-        ("enable", "Resume tracking without enabling automatic card use."),
+        ("enable", "Resume read-only tracking."),
         ("disable", "Pause tracking and deny stale account controls."),
         ("remove", "Stop tracking; retain history, policy and the label identity fence."),
     ):

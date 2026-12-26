@@ -603,10 +603,10 @@ def _render_policy_control(profile: dict[str, Any], path: str) -> str:
     identifier = "reset-policy-" + hashlib.sha256(name.encode()).hexdigest()[:12]
     url = path + "?" + urlencode({"profile": name})
     return (
-        f'<button type="button" class="reset-policy-trigger" popovertarget="{identifier}">自动用卡设置</button>'
+        f'<button type="button" class="reset-policy-trigger" popovertarget="{identifier}">强制用卡…</button>'
         f'<div id="{identifier}" popover class="reset-policy-popover">'
-        f'<div class="reset-policy-heading"><strong>自动用卡</strong><button type="button" aria-label="关闭小窗" popovertarget="{identifier}" popovertargetaction="hide">×</button></div>'
-        f'<iframe loading="lazy" title="{html_text(name)} 的重置卡判据与设置" src="{html_text(url)}"></iframe></div>'
+        f'<div class="reset-policy-heading"><strong>重置卡</strong><button type="button" aria-label="关闭小窗" popovertarget="{identifier}" popovertargetaction="hide">×</button></div>'
+        f'<iframe loading="lazy" title="{html_text(name)} 的重置卡与强制用卡确认" src="{html_text(url)}"></iframe></div>'
     )
 
 
@@ -946,11 +946,11 @@ def render_account_limits_html(data: dict[str, Any], *, allow_controls: bool = T
 .reset-card-panel summary span {{ color:var(--color-text-subdue); font-size:0.7rem; margin-left:0.3rem; }}
 .reset-card-panel[open] summary {{ margin-bottom:0.45rem; }}
 .reset-policy-trigger {{ margin-top:0.65rem; padding:0.4rem 0.65rem; border:1px solid var(--color-separator); border-radius:8px; color:var(--color-primary); background:transparent; cursor:pointer; font:inherit; font-size:0.8rem; text-align:left; }}
-.reset-policy-popover {{ position:fixed; inset:0; margin:auto; width:min(680px,calc(100vw - 24px)); max-height:90vh; padding:0; border:1px solid var(--color-separator); border-radius:14px; background:var(--color-widget-background); color:var(--color-text-base); box-shadow:0 14px 70px #0008; }}
+.reset-policy-popover {{ position:fixed; inset:0; margin:auto; width:min(500px,calc(100vw - 24px)); max-height:90vh; padding:0; border:1px solid var(--color-separator); border-radius:14px; background:var(--color-widget-background); color:var(--color-text-base); box-shadow:0 14px 70px #0008; }}
 .reset-policy-popover::backdrop {{ background:#0007; }}
 .reset-policy-heading {{ display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--color-separator); }}
 .reset-policy-heading button {{ cursor:pointer; border:0; background:transparent; color:var(--color-text-subdue); padding:0 6px; font-size:24px; }}
-.reset-policy-popover iframe {{ display:block; width:100%; height:min(690px,78vh); border:0; }}
+.reset-policy-popover iframe {{ display:block; width:100%; height:min(340px,78vh); border:0; }}
 .codex-account-card :is(h3,.usage-row span,.reset-row span,.usage-row strong,.reset-row strong,.reset-card-panel summary,.reset-policy-trigger), .reset-policy-heading {{ font-size:var(--font-size-base,13px); line-height:1.6; }}
 .codex-account-card :is(.limit-muted,.limit-status-line), .reset-card-panel summary span {{ font-size:12px; }}
 .codex-account-card-body {{ padding:14px; }}

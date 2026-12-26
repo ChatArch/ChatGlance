@@ -23,7 +23,7 @@ ChatGlance collects project, server, site and subscription snapshots for a perso
 Use Python 3.10 or newer in the main site's environment. Choose `ChatGlance[web]` for the workbench alone. The following command also installs ChatServe 0.2.2 or a compatible later 0.2.x release for read-only Server access.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.10'
+python -m pip install 'ChatGlance[web,server]==0.5.11'
 chatglance --version
 chatglance --tree
 ```
@@ -37,9 +37,9 @@ Configure ChatEnv, `config/workbench.json` and allowed origins using the [workbe
 - Show per-model Gemini API free-tier peaks and limits over the past day via ChatBrowser. See [workbench setup](docs/site/workbench.en.md). ChatGlance needs no Gemini API key.
 - The signed-in main subscriptions page can show Azure for Students and ChatGPT Pro API credits alongside XMRth traffic. The `chatclash-xmrth` source reads a summary and daily check-in receipt over SSH and flags readings older than 90 minutes. Login and check-in stay with the remote ChatClash job. See the [resource example](examples/resource-subscriptions.example.yml).
 
-## Reset decisions and manual controls
+## Account credits
 
-Subscription cards collapse reset information by default. The workbench retains account reset times and controls but removes the reset calendar and public feed in 0.5.9. Existing layouts preserve other widgets. Any policy requiring a forecast continues to block automatic and checked credit use without one. Legacy Go sites retain their calendar. Each account has one independent automatic-reset switch, included in the execution checklist and paused/waiting/ready summary. Enabling requires explicit confirmation. The authenticated control popup has separate check-and-use and force-one-card buttons; force requires its own confirmation and does not change automatic policy. See [reset controls](docs/reset-controls.md) for security boundaries.
+Expand an account to review its usage and credits. The only redemption control is **强制用一张卡**, with explicit confirmation. All refreshes are read-only for credits. See [reset controls](docs/reset-controls.md).
 
 ## Browser credit cards
 
@@ -59,7 +59,7 @@ An explicit CRS profile containing a dedicated management Key and fixed account-
 ChatEnv can store multiple named CRS profiles. Each tracking record now pins its own `crs_profile + account_id`; adding accounts no longer requires rewriting an existing shared Key. Provision scoped profiles through ChatCRS/CRS administration, then register their references:
 
 ```bash
-# Mutations preview by default; --execute persists. New automatic use stays off.
+# Preview tracking changes by default. Use --execute to save.
 chatglance account-limits subscriptions add work --crs-profile reader-work --account-id account-01
 chatglance account-limits subscriptions add work --crs-profile reader-work --account-id account-01 --execute
 chatglance account-limits subscriptions list --json-output
@@ -97,7 +97,7 @@ The password comes from secure standard input, a named environment variable or a
 - `docs/site/deployment.en.md`: public portable deployment guide; machine-specific topology, secrets and live evidence remain outside the repository.
 - `examples/server-inventory.example.yml` / `examples/site-services.example.yml`: sanitized inventory config templates. Real inventories belong in the runtime config directory.
 - `chatglance refresh [PAGES]...`: installed-package collection, validation and publication without a source checkout or host-local business scripts.
-- `chatglance refresh --scheduled`: explicit scheduled execution for the existing timer, preserving per-account policies and the shared lock.
+- `chatglance refresh --scheduled` uses scheduled defaults and the shared lock. All refreshes leave credits untouched.
 - `README.md` / `README.en.md` / `CHANGELOG.md`: collaboration and package-facing entry points; do not include live auth, tokens, password hashes, proxy credentials, or secret-bearing files.
 
 ## Current capabilities
@@ -169,17 +169,17 @@ chatglance refresh projects sites
 
 With no page arguments, refresh only generated pages already configured in Glance. Supported keys are `projects`, `servers`, `sites`, and `account-limits`. The default runtime is `glance/` under the effective ChatArch home; override it with `--runtime-home`.
 
-The command reuses reviewed inventories, existing ChatEnv/snapshot account profiles, and existing GitHub credentials. Manual refresh never redeems reset cards or changes their configured policy. It shares the scheduled-refresh lock, validates candidates before publication, preserves page order and unrelated content, backs up changes, and restarts the existing Glance user service at most once.
+The command reuses reviewed inventories, existing ChatEnv/snapshot account profiles, and existing GitHub credentials. Refresh jobs never redeem reset cards. It shares the scheduled-refresh lock, validates candidates before publication, preserves page order and unrelated content, backs up changes, and restarts the existing Glance user service at most once.
 
 Failed pages keep their old artifacts while successful pages continue. Partial/cached results exit nonzero. Use `--no-restart` for external lifecycle ownership and `--json-output` for automation with the same `run_id`. Newly offline servers publish truthful current status by default and retain marked last-good hardware only when identity matches; use `--no-allow-offline-regression` for the legacy whole-page gate. Project refresh reuses CLI evidence only for the same released version, package identity, and entrypoints; `--actual-cli-tree` explicitly re-probes published packages.
 
-Both manual and scheduled refreshes call the installed CLI directly. A scheduled `account-limits` run reads usage and credits, then evaluates and may redeem at most one card in that same refresh; there is no separate dynamic redemption timer. The control popup reports that scheduled result and timestamp only—opening or reloading it never reevaluates or redeems. Manual refresh neither changes automatic-reset policies nor consumes cards. CRS-managed mode renews upstream OAuth on the service; legacy local Codex mode retains the standard ChatCRS/ChatEnv token lifecycle.
+Manual and scheduled refreshes use the installed CLI and only read usage and credits. CRS-managed mode renews upstream OAuth on the service; legacy local Codex mode retains the standard ChatCRS/ChatEnv token lifecycle.
 
 ```bash
 chatglance refresh --scheduled --runtime-home "$HOME/.chatarch/glance" --json-output
 ```
 
-Account requests use the profile's reverse-proxy Base URLs, and ChatCRS ignores local proxies. Do not prepend `proxy_on`. Select non-secret inputs explicitly with `--server-inventory`, `--sites-inventory`, `--gatus-db` and the other collector options. Omit `--scheduled` for non-consuming diagnostics.
+Account requests use the profile's reverse-proxy Base URLs, and ChatCRS ignores local proxies. Do not prepend `proxy_on`. Select non-secret inputs explicitly with `--server-inventory`, `--sites-inventory`, `--gatus-db` and the other collector options.
 
 Website services use built-in SVG covers when `cover_url` is omitted; destination labels come from the actual `public_url`. Runtime inventory or the existing ChatEnv profile supplies domain/Uptime defaults; see [website-service configuration](docs/site-services.en.md). Refresh through native `chatglance refresh sites`, without checkout scripts or an image host.
 
@@ -344,26 +344,21 @@ Set `CHATGLANCE_ACCOUNT_LIMITS_MODELS` in the typed ChatGlance provider or proce
 Only the matching profile quota probe is affected; other profiles, usage GET, credentials, and profile selection remain unchanged. Unset or blank mappings and blank model strings preserve the ChatCRS default. Invalid JSON or non-string model values return a collection error. A model 404 does not establish token expiry; check model availability before rotating credentials.
 
 
-## Banked Codex resets and scanning
+## Reset credits
 
-Subscription cards show available cards, next expiry and latest actions. The authenticated popup contains one independent automatic-reset switch per account; there is no global gate or immediate-redemption button. Unknown counts are not zero.
+Expand a Codex account and choose **强制用卡…** to see its available cards, expiry and latest observations. **刷新状态** only reads data. To spend one credit, choose **强制用一张卡** and confirm the account. Cancelling, viewing and refreshing leave credits untouched.
 
-All three conditions must hold: main-window **usage >=95%**, **more than24 hours until natural reset**, and **available cards >0**. Primary/secondary are interpreted by actual timing; extra model limits never trigger. Each profile defaults to disabled; enabling it is that account's only durable execution permission.
+The server verifies the signed-in session, origin, single-use operation token, account binding, current usage and exact credit ID. The CRS management key must authorize consumption for that account. Pending and unresolved operations on the current window block duplicate requests. Never retry a timeout blindly.
+
+As of 0.5.11, automated and conditional redemption are retired. Legacy thresholds and enabled flags cannot authorize a charge. Reload previously open pages. Remove `--execute-resets` from scripts. The legacy read-only flag is optional.
+
+## Backup rotation
+
+Automatic backups in `config/backups` preserve the prior pages and snapshots for rollback. Preview first, then schedule the second command. By default a copy expires after seven full days.
 
 ```bash
-chatglance account-limits collect --profiles "work personal" --output account-limits.json --no-execute-resets
-chatglance account-limits render-page --data account-limits.json --output account-limits-page.yml
+chatglance runtime backups rotate --runtime-home "$HOME/.chatarch/glance"
+chatglance runtime backups rotate --runtime-home "$HOME/.chatarch/glance" --retention-days 7 --apply
 ```
 
-Backend settings come from process environment or the typed ChatGlance ChatEnv schema; explicit CLI options win:
-
-```dotenv
-CHATGLANCE_ACCOUNT_LIMITS_RESET_POLICIES={"work":{"enabled":false,"threshold_percent":95,"min_remaining_seconds":86400},"personal":{"enabled":false}}
-CHATGLANCE_ACCOUNT_LIMITS_RESET_BASE_URL=https://chatgpt.com/backend-api
-```
-
-Set an account's `enabled=true` only after reviewing its policy; it can then consume when all conditions hold. `--no-execute-resets` and `chatglance refresh` remain non-consuming inspection paths. Retire legacy global settings using the migration in [reset controls](docs/reset-controls.md). The optional reset base changes reset endpoints only, preserving the Codex profile usage base. Egress/proxy setup is deployment-owned.
-
-Collection uses GETs for inspection and POSTs for eligible enabled-account redemption, never quota model probes or implicit OAuth refreshes. Missing, failed or stale data cannot authorize consumption. Last-known values are display-only. Account aliases share durable de-duplication state under ChatArch home's `chatglance/` directory. Persist a request ID before POST; at most one card per scan; ambiguous outcomes block further automatic retries. Success requires explicit reset plus credit-count and usage GET readback. Redemption changes the natural reset schedule and never purchases Credits.
-
-Python APIs: `chatglance.codex_collector.collect_account_limits`, `chatglance.codex_resets.scan_profile`, `ResetPolicy`. The published package owns collection; the old script is a thin entrypoint.
+Age comes from the UTC name. Eligible backups include dated `glance.yml.<timestamp>.bak` files and `refresh-<timestamp>` directories with complete manifests containing only routine publication files. Rotation skips manual archives, deployment changes, links and incomplete or unknown groups. It shares the refresh lock. Retry on the next run if busy. Live data, the credit ledger and separate release rollback packages are outside its scope. Use `runtime history prune` for the run journal.

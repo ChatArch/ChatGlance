@@ -2,11 +2,11 @@
 
 ChatCRS owns credentials, standard OAuth refresh and no-proxy HTTP. This module
 never implements OAuth, probes a model, or retries a consume request.
-Only fresh GET data may authorize a reset.
+Only force_profile may spend one exact credit, after fresh reads and a durable reservation.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -144,7 +144,7 @@ def _windows(raw: Any, now: float) -> list[dict[str, Any]]:
 
 def evaluate_policy(rawusage: dict, rawcredits: dict, policy: ResetPolicy, *, now: float,
                     forecast: dict | None = None) -> dict:
-    """AND of main-window usage, actual absolute reset time, and available cards.
+    """Legacy read-only diagnostics. Eligibility is never authority to spend.
 
     Primary is not assumed to be the short window. Unanchored relative countdowns
     and additional/model/review limits are deliberately ineligible.
@@ -248,20 +248,6 @@ def _last_action(row: dict | None) -> dict | None:
     return {"status": row["status"], "at": _iso(row["updated_at"])}
 
 
-def _block(row: dict | None, fingerprint: str, now: float) -> str | None:
-    if not row:
-        return None
-    if row["status"] in UNRESOLVED:
-        return "blocked_pending"
-    if row["status"] not in KNOWN_NO_RESET | {"reset_verified", "conditions_expired"}:
-        return "blocked_pending"
-    if row["cooldown_until"] > now:
-        return "cooldown"
-    if row["status"] == "reset_verified" and row["fingerprint"] == fingerprint:
-        return "already_processed"
-    return None
-
-
 def _force_block(row: dict | None, fingerprint: str, now: float) -> str | None:
     if row and row["status"] == "pending":
         return "blocked_pending"
@@ -280,7 +266,7 @@ def _force_block(row: dict | None, fingerprint: str, now: float) -> str | None:
     return None
 
 
-def _reserve(path: Path, identity: str, fingerprint: str, now: float, *, force: bool = False) -> tuple[str | None, dict]:
+def _reserve(path: Path, identity: str, fingerprint: str, now: float) -> tuple[str | None, dict]:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if path.is_symlink():
         raise OSError("Ledger symlinks are not allowed")
@@ -299,10 +285,10 @@ def _reserve(path: Path, identity: str, fingerprint: str, now: float, *, force: 
         db.execute("BEGIN IMMEDIATE")
         old = db.execute("SELECT * FROM reset_ledger WHERE identity=?", (identity,)).fetchone()
         old = dict(old) if old else None
-        blocked = _force_block(old, fingerprint, now) if force else _block(old, fingerprint, now)
+        blocked = _force_block(old, fingerprint, now)
         if blocked:
             return None, {"status": blocked, "last_action": _last_action(old)}
-        if force and old and old["status"] == "uncertain":
+        if old and old["status"] == "uncertain":
             db.execute("""CREATE TABLE IF NOT EXISTS reset_ledger_archive (
                 request_id TEXT PRIMARY KEY, record TEXT NOT NULL, archived_at REAL NOT NULL)""")
             db.execute("INSERT INTO reset_ledger_archive VALUES (?,?,?)",
@@ -325,26 +311,28 @@ def _finish(path: Path, identity: str, request_id: str, status: str, now: float)
             raise RuntimeError("Missing reservation")
 
 
-def scan_profile(profile: str, policy: ResetPolicy | None = None, *, execute: bool = False,
-                 client: Any = None, home: str | Path | None = None,
-                 state_dir: str | Path | None = None, now: float | None = None,
-                 reset_base_url: str | None = None, timeout: float = 20,
-                 forecast: dict | None = None, client_factory: Callable | None = None,
-                 token_service: str = 'Codex', require_exact_credit: bool = False,
-                 _force: bool = False) -> dict:
-    """Return a redacted Glance row; execute requires both opt-in gates.
+@dataclass(repr=False)
+class _Probe:
+    client: Any
+    identity: str
+    usage: Any
+    credits: Any
+    observed: float
+    clock: Callable[[], float]
 
-    Dry runs do not create state. Uncertain POSTs/readbacks stay blocked without
-    expiry; there is intentionally no automatic retry or public clear button.
-    """
-    policy = policy if policy is not None else ResetPolicy()
-    if type(execute) is not bool:
-        raise ValueError("execute must be a boolean")
+
+def _read_profile(profile: str, policy: ResetPolicy | None, *, client: Any = None,
+                  home: str | Path | None = None, now: float | None = None,
+                  reset_base_url: str | None = None, timeout: float = 20,
+                  forecast: dict | None = None, client_factory: Callable | None = None,
+                  token_service: str = 'Codex') -> tuple[dict, _Probe | None]:
+    """Common GET-only probe. Raw data stays local to this module."""
+    policy = replace(policy, enabled=False) if policy is not None else ResetPolicy()
     clock = time.time if now is None else (lambda fixed=now: fixed)
     now = clock()
     if not _number(now) or _epoch(now) is None:
         raise ValueError("now must be a valid timestamp")
-    auto = {"policy": asdict(policy), "execute": execute, "status": "disabled",
+    auto = {"policy": asdict(policy), "execute": False, "status": "disabled",
             "eligible": False, "reason": "disabled", "last_action": None,
             "forecast": forecast_snapshot(forecast, now=now)}
     row = {"profile": profile, "account_name": profile, "plan": "Codex", "status": "error",
@@ -369,7 +357,7 @@ def scan_profile(profile: str, policy: ResetPolicy | None = None, *, execute: bo
             "CRS 托管账号接口或管理鉴权不可用；未回退本机 OAuth"
             if token_service == 'CRS' else "Codex 凭据配置或续期不可用"))
         auto.update(status="query_failed", reason="client_unavailable")
-        return row
+        return row, None
     row["account_id"] = "hash:" + identity[:12]
     rawusage, rawcredits = None, None
     for kind in ("usage", "reset_credits"):
@@ -398,73 +386,95 @@ def scan_profile(profile: str, policy: ResetPolicy | None = None, *, execute: bo
         row["last_successful_at"] = row["observed_at"]
     if row["status"] != "ok":
         row.update(error_type="CodexProbeError", error="额度或重置卡详情查询失败 / 数据不完整")
-    decision = (_force_decision(rawusage, rawcredits, now) if _force else
-                evaluate_policy(rawusage, rawcredits, policy, now=now, forecast=forecast))
-    if require_exact_credit and decision["eligible"] and not _exact_credit_id(rawcredits, now):
-        decision.update(eligible=False, reason="no_exact_credit", target=None)
-    auto.update(decision)
-    auto["status"] = "conditions_not_met" if _force or policy.enabled else "disabled"
-    if (_force or policy.enabled) and row["status"] != "ok":
-        auto["status"] = "query_failed"
-    path = _ledger_path(home, state_dir)
-    target = decision["target"]
-    fingerprint = json.dumps([target["name"], target["reset_epoch"]]) if target else ""
-    try:
-        previous = _read_ledger(path, identity)
-        auto["last_action"] = _last_action(previous)
-        blocked = None if _force else _block(previous, fingerprint, now)
-        if blocked:
-            auto["status"] = blocked
-        elif decision["eligible"] and not execute:
-            auto["status"] = "dry_run"
-        elif decision["eligible"] and row["status"] == "ok" and execute:
-            request_id, reservation = (_reserve(path, identity, fingerprint, now, force=True)
-                                       if _force else _reserve(path, identity, fingerprint, now))
-            auto.update(reservation)
-            if request_id:
-                # The reservation can wait on another process. Recheck using
-                # wall-clock time immediately before the only consuming call.
-                post_now = clock()
-                post_decision = (_force_decision(rawusage, rawcredits, post_now) if _force else
-                                 evaluate_policy(rawusage, rawcredits, policy, now=post_now, forecast=forecast))
-                credit_id = _exact_credit_id(rawcredits, post_now) if require_exact_credit else None
-                if require_exact_credit and post_decision["eligible"] and not credit_id:
-                    post_decision.update(eligible=False, reason="no_exact_credit", target=None)
-                auto.update(post_decision)
-                if not post_decision["eligible"]:
-                    _finish(path, identity, request_id, "conditions_expired", post_now)
-                    auto.update(status="conditions_expired", last_action={"status": "conditions_expired", "at": _iso(post_now)})
-                    row["windows"] = _windows(rawusage, post_now)
-                else:
-                    _consume_and_verify(client, rawusage, rawcredits, post_decision["target"], row, path, identity, request_id, post_now, credit_id=credit_id)
-    except (OSError, sqlite3.Error, RuntimeError):
-        # Never proceed when durable state is unavailable. If a POST happened,
-        # its persisted pending row remains a fail-closed barrier.
-        auto["status"] = "blocked_pending" if auto["status"] == "pending" else "state_error"
-    row["reset_history"] = [{"profile": profile, "label": w["label"], "reset_at": w["reset_at"],
-                              "observed_at": _iso(now), "used_percent": w["used_percent"]}
+        auto.update(status="query_failed", reason="query_failed_or_stale")
+    return row, _Probe(client, identity, rawusage, rawcredits, now, clock)
+
+
+def _with_history(row: dict) -> dict:
+    row["reset_history"] = [{"profile": row["profile"], "label": w["label"], "reset_at": w["reset_at"],
+                              "observed_at": row["observed_at"], "used_percent": w["used_percent"]}
                              for w in row["windows"] if w["reset_at"]]
     return row
 
 
-def force_profile(profile: str, policy: ResetPolicy | None = None, **kwargs) -> dict:
-    """Explicit one-card authorization; bypass business policy, not physical or ledger safety."""
-    return scan_profile(profile, policy=policy, execute=True, require_exact_credit=True,
-                        _force=True, **kwargs)
+def scan_profile(profile: str, policy: ResetPolicy | None = None, *, execute: bool = False,
+                 state_dir: str | Path | None = None, home: str | Path | None = None,
+                 require_exact_credit: bool = False, **options) -> dict:
+    """Read usage, credit counts and action history, never reserve or redeem.
+
+    Keep the former inspection keywords for callers upgrading from older releases.
+    """
+    if execute is not False:
+        raise ValueError("scan_profile is read-only; automatic redemption is disabled")
+    row, probe = _read_profile(profile, policy, home=home, **options)
+    if probe is None:
+        return row
+    auto = row["auto_reset"]
+    try:
+        previous = _read_ledger(_ledger_path(home, state_dir), probe.identity)
+        auto["last_action"] = _last_action(previous)
+        if previous and previous["status"] not in KNOWN_NO_RESET | {"reset_verified", "conditions_expired"}:
+            auto["status"] = "blocked_pending"
+    except (OSError, sqlite3.Error, RuntimeError):
+        auto["status"] = "state_error"
+    return _with_history(row)
 
 
-def _consume_and_verify(client, before_usage, before_credits, target, row, path, identity, request_id, now, *, credit_id=None):
+def force_profile(profile: str, policy: ResetPolicy | None = None, *,
+                  home: str | Path | None = None, state_dir: str | Path | None = None, **options) -> dict:
+    """Explicit manual authorization for one exact card, never a policy evaluation."""
+    row, probe = _read_profile(profile, policy, home=home, **options)
+    if probe is None:
+        return row
+    auto = row["auto_reset"]
+    now = probe.observed
+    decision = _force_decision(probe.usage, probe.credits, now)
+    auto.update(decision, execute=True, status="conditions_not_met" if row["status"] == "ok" else "query_failed")
+    path = _ledger_path(home, state_dir)
+    try:
+        if not decision["eligible"] or row["status"] != "ok":
+            previous = _read_ledger(path, probe.identity)
+            auto["last_action"] = _last_action(previous)
+            if previous and previous["status"] in UNRESOLVED:
+                auto["status"] = "blocked_pending"
+            return _with_history(row)
+        target = decision["target"]
+        fingerprint = json.dumps([target["name"], target["reset_epoch"]])
+        credit_id = _exact_credit_id(probe.credits, now)
+        request_id, reservation = _reserve(path, probe.identity, fingerprint, now)
+        auto.update(reservation)
+        if request_id:
+            # Do not switch cards, accounts or target windows after waiting for the lock.
+            post_now = probe.clock()
+            check = _force_decision(probe.usage, probe.credits, post_now)
+            if (not check["eligible"] or check["target"]["name"] != target["name"]
+                    or check["target"]["reset_epoch"] != target["reset_epoch"]
+                    or not credit_id or _exact_credit_id(probe.credits, post_now) != credit_id
+                    or _identity(probe.client) != probe.identity):
+                _finish(path, probe.identity, request_id, "conditions_expired", post_now)
+                auto.update(eligible=False, status="conditions_expired", reason="conditions_expired",
+                            last_action={"status": "conditions_expired", "at": _iso(post_now)})
+                row["windows"] = _windows(probe.usage, post_now)
+            else:
+                _consume_and_verify(probe.client, probe.credits, target, row, path, probe.identity,
+                                    request_id, post_now, credit_id=credit_id)
+    except (OSError, sqlite3.Error, RuntimeError, ValueError):
+        # Persistent pending reservations remain a barrier after an uncertain POST.
+        auto["status"] = "blocked_pending" if auto["status"] == "pending" else "state_error"
+    return _with_history(row)
+
+
+def _consume_and_verify(client, before_credits, target, row, path, identity, request_id, now, *, credit_id):
     status = "uncertain"
     try:
-        result = (client.consume(request_id, execute=True, credit_id=credit_id)
-                  if credit_id is not None else client.consume(request_id, execute=True))
+        result = client.consume(request_id, execute=True, credit_id=credit_id)
         # GET both after POST, even for non-reset outcomes. HTTP 200 alone
         # never proves consumption; arbitrary result text is never serialized.
         after_usage = client.usage()
         after_credits = client.reset_credits()
         after_windows = _windows(after_usage, now)
         after_count = _count(after_credits)
-        if not _fresh(after_usage) or not after_windows or after_count is None:
+        if _identity(client) != identity or not _fresh(after_usage) or not after_windows or after_count is None:
             raise ValueError("Incomplete readback")
         row["windows"] = after_windows
         row["reset_credits"] = _credits_summary(after_credits, after_usage, now)

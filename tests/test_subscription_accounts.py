@@ -33,7 +33,8 @@ def test_one_closed_disclosure_per_account_with_native_popover():
     assert output.count('<details class="reset-card-panel">') == output.count("</details>") == 6
     assert output.count('<iframe loading="lazy"') == 6
     assert output.count('popovertargetaction="hide"') == 6
-    assert output.count("自动用卡设置") == 6
+    assert output.count(">强制用卡…</button>") == 6
+    assert "自动用卡" not in output and "检查并用卡" not in output
     assert "/_controls/?profile=demo+5" in output
     assert "重置卡</span>2 张" in output
     assert ">Pro</span>" in output

@@ -267,7 +267,7 @@ def test_collector_fetches_before_accounts_and_never_uses_cached_forecasts(tmp_p
     monkeypatch.setattr(collector, 'scan_profile', scan)
     policies = json.dumps({'example': policy().__dict__, 'other': policy().__dict__})
     result = collector.collect_account_limits(profiles=['example', 'other'], output_path=path,
-        history_path=path, execute_resets=True, reset_policies=policies,
+        history_path=path, reset_policies=policies,
         home=tmp_path, no_public_reset=(mode == 'skipped'))
     assert calls == (['example', 'other'] if mode == 'skipped' else ['fetch', 'example', 'other'])
     assert all(not client.posts for client in clients)
