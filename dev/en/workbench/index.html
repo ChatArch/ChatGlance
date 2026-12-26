@@ -429,6 +429,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Google AI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#automatic-gemini-web-usage-by-account" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Automatic Gemini web usage by account
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -758,6 +775,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Google AI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#automatic-gemini-web-usage-by-account" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Automatic Gemini web usage by account
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -828,7 +862,7 @@
 <p>The optional Python workbench serves the main site from snapshots. Guests can see public projects and bookmarks only. Main sites with the workbench disabled and named instances keep the <a href="../deployment/">Go deployment</a>.</p>
 <h2 id="install-and-enable">Install and enable</h2>
 <p>Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install <code>ChatGlance[web]</code> and remove <code>server</code> from <code>modules</code>.</p>
-<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.9'</span>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.10'</span>
 chatglance<span class="w"> </span>--version
 chatglance<span class="w"> </span>--tree
 </code></pre></div>
@@ -898,6 +932,16 @@ chatglance<span class="w"> </span>--tree
 <li>Add <code>{id: google-ai, type: google-ai, enabled: true}</code> to <code>sources</code> in <code>config/resource-subscriptions.yml</code> and refresh subscriptions. A different login suppresses prior usage. Page views only read snapshots. No API key or model request is needed. Disabling the source hides the row immediately.</li>
 </ol>
 <p>You can give the original account a short <code>label</code>. Add each additional account with a unique entry like <code>{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: gemini-web}</code>. Store its matching <code>id</code>, plan and verification date in <code>private/google-ai/&lt;id&gt;.json</code>. An optional <code>gemini_usage</code> object holds a dated <a href="https://gemini.google.com/usage">Gemini web reading</a> with <code>observed_at</code> and two entries, <code>5h</code> and <code>weekly</code>, each containing <code>used_percent</code> and an optional <code>reset_at</code>. Include time zones. Web observations never invoke the local CLI. Refresh preserves the observation time and drops old readings at reset.</p>
+<h3 id="automatic-gemini-web-usage-by-account">Automatic Gemini web usage by account</h3>
+<p>Keep the <code>gemini-web</code> source above. Add <code>"auto_update": true</code> and <code>"account_sha256"</code> to that account's <code>private/google-ai/&lt;id&gt;.json</code> plan file. Use the lowercase, 64-character hexadecimal SHA-256 digest of the trimmed, lowercased login email encoded as UTF-8. Use a separate browser profile signed into that account and schedule the paired collector every 30 minutes.</p>
+<p>The collector atomically writes <code>&lt;id&gt;.browser.json</code> in the same private directory. Only the following fields are accepted.</p>
+<ul>
+<li><code>schema</code> is the integer 1. Both <code>id</code> and <code>account_sha256</code> must match the configured account.</li>
+<li><code>attempted_at</code> records the latest check. Use UTC timestamps with second precision such as <code>2026-12-01T10:00:00Z</code>.</li>
+<li>For <code>status</code> equal to <code>ok</code>, <code>last_success_at</code> must equal <code>gemini_usage.observed_at</code> and be no later than <code>attempted_at</code>. The other two fields of <code>gemini_usage</code> are <code>5h</code> and <code>weekly</code>. Each holds a numeric <code>used_percent</code> between 0 and 100 and a <code>reset_at</code> timestamp or <code>null</code> when unknown.</li>
+<li>For <code>auth_error</code>, <code>account_mismatch</code>, <code>network_error</code> or <code>invalid_data</code>, set both <code>last_success_at</code> and <code>gemini_usage</code> to <code>null</code>.</li>
+</ul>
+<p>The signed-in subscriptions page and home summary read this file directly. Automatic mode ignores manual readings and saved snapshots. A failure hides usage immediately. Observations older than 90 minutes are marked historical and each window disappears at reset. The plan verification date stays separate. The workbench never displays the account digest, launches the browser or switches accounts. Remove <code>auto_update</code> or set it to <code>false</code> to restore manual readings.</p>
 <h2 id="gemini-api-free-tier">Gemini API free tier</h2>
 <p>ChatBrowser 0.2.2 and later report redirects to the AI Studio availability page separately. The workbench dates the last observation and marks current usage as unknown. Once access returns, refresh from the extension or wait for the next scheduled check.</p>
 <p>Bind a free project in ChatBrowser on the main workbench host. Allow access to Google AI Studio and sync once. Verify that <code>private/gemini-api-free/free.browser.json</code> exists. Append <code>- {id: free, type: gemini-api-free, enabled: true}</code> to <code>sources</code> in <code>config/resource-subscriptions.yml</code>. Omit keys, project IDs and account details. Open the signed-in subscriptions page to read the local observation. Use <code>enabled: false</code> to remove the card.</p>

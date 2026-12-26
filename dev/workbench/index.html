@@ -429,6 +429,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Google AI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#gemini" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        按账号自动读取 Gemini 网页用量
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -758,6 +775,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Google AI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#gemini" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        按账号自动读取 Gemini 网页用量
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -828,7 +862,7 @@
 <p>主站可直接用 Python 提供工作台，读取现有快照，按登录状态显示页面。访客只能看到公开项目和公开书签。未启用工作台的主站与独立实例继续使用 <a href="../deployment/">Go 部署流程</a>。</p>
 <h2 id="_2">安装和启用</h2>
 <p>在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 <code>ChatGlance[web]</code> 并从 <code>modules</code> 移除 <code>server</code>。</p>
-<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.9'</span>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.10'</span>
 chatglance<span class="w"> </span>--version
 chatglance<span class="w"> </span>--tree
 </code></pre></div>
@@ -898,6 +932,16 @@ chatglance<span class="w"> </span>--tree
 <li>在 <code>config/resource-subscriptions.yml</code> 的 <code>sources</code> 中添加 <code>{id: google-ai, type: google-ai, enabled: true}</code>。刷新订阅页数据。账号不符时停止显示旧额度。网页只读快照，无需登录 Google、提交提示或配置 API 密钥。停用来源立即隐藏该行。</li>
 </ol>
 <p>如有多个账号，可为原账号设置短名称 <code>label</code>。其他账号逐一增加来源，例如 <code>{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: gemini-web}</code>。每行独立使用 <code>private/google-ai/&lt;id&gt;.json</code>。文件中需有匹配的 <code>id</code>、套餐及核验日期。可选的 <code>gemini_usage</code> 记录 <a href="https://gemini.google.com/usage">Gemini 网页用量</a> 的 <code>observed_at</code> 时间和 <code>5h</code>、<code>weekly</code> 两项，每项包含已用百分数 <code>used_percent</code> 与可选重置时间 <code>reset_at</code>。时间须包含时区。网页读数不会调用本机 Antigravity。重新载入保留原核验时间，窗口重置后隐藏旧数值。</p>
+<h3 id="gemini">按账号自动读取 Gemini 网页用量</h3>
+<p>保留上面的 <code>gemini-web</code> 来源配置。在对应账号的 <code>private/google-ai/&lt;id&gt;.json</code> 套餐文件里添加 <code>"auto_update": true</code> 和 <code>"account_sha256"</code>。摘要为登录邮箱去掉首尾空白、转小写后按 UTF-8 计算的 64 位小写十六进制 SHA-256。用独立浏览器资料登录目标账号，将配对的采集器设为每 30 分钟检查一次。</p>
+<p>采集器在同一私有目录原子写入 <code>&lt;id&gt;.browser.json</code>。仅允许以下字段。</p>
+<ul>
+<li><code>schema</code> 是整数 1，<code>id</code> 和 <code>account_sha256</code> 必须匹配上述来源与套餐。</li>
+<li><code>attempted_at</code> 是最近一次自动检查时间。全部时间戳使用 UTC 秒级格式，例如 <code>2026-12-01T10:00:00Z</code>。</li>
+<li><code>status</code> 为 <code>ok</code> 时，<code>last_success_at</code> 等于 <code>gemini_usage.observed_at</code> 且不晚于 <code>attempted_at</code>。<code>gemini_usage</code> 另含 <code>5h</code> 和 <code>weekly</code>，各含 0 至 100 的数值 <code>used_percent</code>，以及重置时间 <code>reset_at</code>。未提供重置时间时写入 <code>null</code>。</li>
+<li><code>status</code> 为 <code>auth_error</code>、<code>account_mismatch</code>、<code>network_error</code> 或 <code>invalid_data</code> 时，<code>last_success_at</code> 和 <code>gemini_usage</code> 都须为 <code>null</code>。</li>
+</ul>
+<p>工作台在登录后的订阅页和首页摘要直接读取该文件。自动模式忽略套餐中的手动读数和上次快照。检查失败立即隐藏额度，观测超过 90 分钟标为历史值，窗口重置后隐藏对应读数。套餐核验日期保持独立。页面不展示身份摘要，也不会启动浏览器或切换账号。移除 <code>auto_update</code> 或设为 <code>false</code> 可恢复单次核验模式。</p>
 <h2 id="gemini-api">Gemini API 免费额度</h2>
 <p>ChatBrowser 0.2.2 起会单独报告 AI Studio 跳转至地区可用性说明页的情况。此时旧额度带有实际观测时间，当前用量未知。恢复访问后可在扩展中刷新，或等待下一次计划采集。</p>
 <p>在主工作台的 ChatBrowser 中绑定免费项目，授权访问 Google AI Studio，并同步一次。确认 <code>private/gemini-api-free/free.browser.json</code> 已生成。在主站 <code>config/resource-subscriptions.yml</code> 的 <code>sources</code> 列表追加 <code>- {id: free, type: gemini-api-free, enabled: true}</code>。无需填写密钥、项目 ID 或账号。登录后打开订阅页即可查看。页面只读本地快照，设置 <code>enabled: false</code> 可移除卡片。</p>
