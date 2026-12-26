@@ -862,7 +862,7 @@
 <p>主站可直接用 Python 提供工作台，读取现有快照，按登录状态显示页面。访客只能看到公开项目和公开书签。未启用工作台的主站与独立实例继续使用 <a href="../deployment/">Go 部署流程</a>。</p>
 <h2 id="_2">安装和启用</h2>
 <p>在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 <code>ChatGlance[web]</code> 并从 <code>modules</code> 移除 <code>server</code>。</p>
-<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.10'</span>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.11'</span>
 chatglance<span class="w"> </span>--version
 chatglance<span class="w"> </span>--tree
 </code></pre></div>
@@ -885,7 +885,7 @@ chatglance<span class="w"> </span>--tree
 </ol>
 <h2 id="_3">页面与快照</h2>
 <p>登录后用“新建页面”创建 <code>/p/&lt;slug&gt;</code>，在“编辑页面”中排列组件、便签和 HTTPS 链接。隐藏导航项不会改变访问权限。并发保存冲突时返回 HTTP 409，重新加载后再编辑。升级时保留 <code>glance/private/layouts.sqlite3</code>，同一账号在不同入口共享布局。ChatLogin 会话存放在 ChatArch 主目录下的 <code>tokens/ChatGlance/workbench.sqlite3</code>。</p>
-<p><code>modules</code> 决定工作台可用页面。<code>chatglance refresh</code> 无参数时使用 <code>refresh_pages</code>，显式页面参数优先。快照保存在主站 <code>data/</code> 下，刷新后无需重启。手动刷新不会用卡。主站用 <code>--scheduled</code> 运行时，启用的订阅可能按已有策略用卡。</p>
+<p><code>modules</code> 决定工作台可用页面。<code>chatglance refresh</code> 无参数时使用 <code>refresh_pages</code>，显式页面参数优先。快照保存在主站 <code>data/</code> 下，刷新后无需重启。手动和定时刷新均不消耗重置卡。</p>
 <ul>
 <li><strong>Server</strong> 需要 <code>ChatServe&gt;=0.2.2,&lt;0.3</code>、<code>CHATSERVE_AUTH=glance</code> 和相同的管理员。ChatServe 自行管理主机清单、SSH 材料和任务记录。<code>/server/</code> 和 <code>/server/tasks</code> 仅供查询资源、任务和日志，写操作留在独立站。两端共用 <code>glance/data/server-status.json</code>，只需一套采集任务。在 <code>config/server-inventory.yml</code> 设置 <code>page.publish: false</code> 可只采集快照，保留离线历史。采集项仍写 <code>servers</code>。</li>
 <li><strong>项目</strong> 支持 <code>chatglance refresh projects --projects-owner ChatArch,OmniCAS</code>。多组织工具栏可筛选组织，访客统计只计算公开仓库。探测已发布包的命令仅限第一个组织。</li>
@@ -911,7 +911,7 @@ chatglance<span class="w"> </span>--tree
 <p>在主站登录后访问 <code>/account-limits</code>。默认按开发者赠金、Codex 账号、模型限额和网络流量分区，只显示已配置且有数据或同步状态的来源。点击分类可以单独查看，复制地址可保留当前分类。</p>
 <ul>
 <li>赠金卡显示剩余金额或每月权益面额。展开卡片查看日期、明细和官方链接。原有的 <code>#gemini-ultra-credit</code> 链接会自动展开应用状态。</li>
-<li>账号按行对齐已用比例、北京时间的重置时刻和重置卡数量。有异常时可以只看异常。展开账号可查看最近一次成功记录、错误原因和用卡设置。</li>
+<li>账号按行对齐已用比例、北京时间的重置时刻和重置卡数量。有异常时可以只看异常。展开账号可查看最近一次成功记录、错误原因和手动强制用卡入口。</li>
 <li>模型限额默认显示三个模型。搜索框会匹配所有免费模型，清空后恢复原来的折叠状态。网络流量按服务分列，单独展示各个包的用量和有效期。</li>
 </ul>
 <p>这些筛选都在当前浏览器中执行。切换分类、搜索或展开明细不会发起采集或执行用卡。</p>
@@ -921,9 +921,9 @@ chatglance<span class="w"> </span>--tree
 <li>服务端按计划查询 Codex 账号及重置卡、XMRth 和阿里云流量。展开账号可分别核对上次尝试、上次成功和重置卡检查时间。某个来源失败时，其他来源仍可正常更新。标为历史值的读数来自先前的成功查询。</li>
 <li>Chrome 须保持运行、登录并授权对应站点。ChatBrowser 每天北京时间 09:00 采集赠金和免费模型限额。自 0.2.3 起，扩展还会每小时检查 AI Studio 免费限额。旧版扩展沿用每日计划。</li>
 <li>临时错误会在首次失败后第 5 和第 30 分钟自动补采。自 0.2.3 起，AI Studio 跳转至地区说明页也会触发补采。若仍失败，AI Studio 免费限额和 Gemini Ultra 赠金会每小时复查，赠金核验成功后恢复每日计划。实际时间以扩展为准。若登录失效、账号不符或缺少授权，请核对账号、项目和站点权限。</li>
-<li>刷新按钮会触发服务端采集。浏览器来源只读取 ChatBrowser 已保存的结果。页面自动更新和手动刷新都不会消耗重置卡、领取赠金或充值。独立运行的服务端定时任务仍遵循已有的自动用卡策略。</li>
+<li>刷新按钮会触发服务端采集。浏览器来源只读取 ChatBrowser 已保存的结果。页面自动更新和手动刷新都不会消耗重置卡、领取赠金或充值。</li>
 </ul>
-<p>0.5.9 起，工作台移除重置日历，已有布局保留其他组件。账号仍显示各自的额度重置时间、重置卡和用卡设置。工作台的刷新任务和控制小窗停止请求公开重置源。如果策略设置了预测阈值，缺少预测时自动用卡和普通检查用卡仍会被阻止，小窗会说明阈值和原因。原生 Go 模式保留原日历。</p>
+<p>主站不显示重置日历，也不请求公开预测。每个账号仍显示额度重置时间和卡片。打开 <strong>强制用卡…</strong> 后，只有选择 <strong>强制用一张卡</strong> 并明确确认才会用卡。</p>
 <h2 id="google-ai">Google AI</h2>
 <p>登录主站后，打开 <code>/account-limits#google-ai</code>。首行是 Antigravity 中 Gemini 模型组的 5 小时与每周已用比例、重置时间。展开可查看其他模型组及核验过的 Google One 套餐。套餐来自带日期的人工核对，月费按当时标价展示。额度随服务端刷新任务更新，超过 90 分钟会标为历史值。Google One 会员、开发者赠金、Gemini API 免费层各自独立。</p>
 <ol>

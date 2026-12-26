@@ -495,10 +495,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#manual-check-and-use" class="md-nav__link">
+  <a href="#reset-credits" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Manual check and use
+        Reset credits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#backup-rotation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Backup rotation
       
     </span>
   </a>
@@ -513,23 +524,6 @@
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Service boundary">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#force-one-credit" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Force one credit
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -677,10 +671,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#manual-check-and-use" class="md-nav__link">
+  <a href="#reset-credits" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Manual check and use
+        Reset credits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#backup-rotation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Backup rotation
       
     </span>
   </a>
@@ -695,23 +700,6 @@
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Service boundary">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#force-one-credit" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Force one credit
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -768,7 +756,7 @@ the native card retains marked historical CPU/memory/GPU/disk/system fields and
 shows last success plus this attempt. A new or changed identity says no history.
 Last-good and the visible snapshot share one validation/publication transaction;
 user notes are overlaid only while rendering.</p>
-<p>Manual calls without <code>--scheduled</code> never redeem reset cards; account pages only display snapshots. Existing scheduling must use explicit <code>--scheduled</code> with per-account policy, not infer authority from a rendered toggle. When refreshing projects in optional-login mode, guest columns are rebuilt from the Public allowlist and authenticated columns retain full rows. A broken layout is rejected rather than overwritten with private guest content.</p>
+<p>Both manual and scheduled refreshes are read-only for cards. When refreshing projects in optional-login mode, guest columns are rebuilt from the Public allowlist and authenticated columns retain full rows. A broken layout is rejected rather than overwritten with private guest content.</p>
 <h2 id="fixed-pages-and-read-only-instance-boundary">Fixed pages and read-only instance boundary</h2>
 <p><code>runtime instance init</code> stores an explicit named ChatGlance profile, page allowlist and enabled subscription labels in private <code>private/instance.json</code>. The owner can change the definition with <code>runtime instance configure --page ... --account ... --apply</code>, disabling or re-enabling modules and accounts in that same profile. <code>refresh --runtime-home &lt;instance root&gt;</code> resolves native collector settings from that profile, calls only saved selected modules and rebuilds Go YAML from the instance's own snapshots. Execution-time CLI <code>pages</code> and <code>--profiles</code> cannot add content outside the manifest. Account JSON, resources and the page contain only the selected labels. Empty tracking or disabled labels fail without reviving old cached accounts. <code>runtime serve</code> verifies the YAML page, native server and login definitions again.</p>
 <p>For a projects page, set its owner in the named profile or pass <code>--projects-owner</code>. Its GitHub token must also come from that profile; a missing token fails before ChatGH runs, without borrowing the main active profile, process or local Git credentials. Server and site inventories must belong to the instance runtime, not the main site.</p>
@@ -785,18 +773,23 @@ chatglance<span class="w"> </span>account-limits<span class="w"> </span>subscrip
 chatglance<span class="w"> </span>account-limits<span class="w"> </span>subscriptions<span class="w"> </span>remove<span class="w"> </span>work<span class="w"> </span>--execute
 chatglance<span class="w"> </span>refresh<span class="w"> </span>account-limits<span class="w"> </span>--json-output
 </code></pre></div>
-<p>Omitting <code>--execute</code> previews the configuration change. <code>subscriptions --env-profile dashboard-a</code> edits that named ChatGlance profile without activation; <code>--home</code> selects an explicit ChatArch home. Tracking enablement does not enable card use: new policies stay off and old policies remain unchanged. Removal stops collection and stale-popup access but retains policy, ledger and the identity tombstone, without revoking potentially shared credentials. <code>list --all</code> includes removed references; a label cannot silently change account.</p>
+<p>Omitting <code>--execute</code> previews the configuration change. <code>subscriptions --env-profile dashboard-a</code> edits that named ChatGlance profile without activation; <code>--home</code> selects an explicit ChatArch home. Enabling tracking never grants consumption rights. Removal stops collection and stale-popup access but retains policy, ledger and the identity tombstone, without revoking potentially shared credentials. <code>list --all</code> includes removed references; a label cannot silently change account.</p>
 <p>Unset registry configuration preserves legacy <code>PROFILES</code>, shared <code>CRS_PROFILE</code> and <code>CRS_ACCOUNTS</code> behavior. The first managed write migrates complete explicit legacy bindings. An explicit <code>{}</code>, all-disabled registry or all-removed registry means no active tracking, with no snapshot resurrection. Invalid batch structure fails before account/public-source requests or collector output. Individual provider failures remain truthful partial/error rows without local OAuth fallback or hiding healthy accounts. Collection, first migration, tracking writes and consuming controls share a per-ChatArch-home configuration owner, independent of runtime location; busy operations do not execute. A label with an orphan historical policy cannot bind a new account without a provable identity; choose a fresh label.</p>
 <h2 id="page-action-feedback">Page action feedback</h2>
 <p>Projects retain their original icon; servers retain the same original-position, labeled <strong>Refresh</strong> control and show <strong>Refreshing</strong> while work runs. If a click finds an existing run that truly includes that page, the control attaches to and tracks that exact <code>run_id</code> until it finishes, then reloads the parent data instead of recording a no-op busy click. A lock for an unrelated page remains an explicit busy result. Transient status-read failures do not falsely finish work or enable duplicates; the same tab resumes its own started or attached run after reload. Success shows Refresh completed with that invocation's real completion time; partial, failure and busy results remain truthful. Opening a page never spins for an unrelated scheduled run, and completion and observation times remain separate.</p>
-<p>Subscriptions do not gain another header button. The account popup's original <strong>刷新状态</strong> (Refresh status) button reads only the selected account's latest quota, credits and conditions through its authenticated same-origin endpoint, without consuming credits or changing switches. The clicked button shows running; success updates <strong>Latest status refresh</strong>, rerenders the popup and leaves a success receipt; failure stops and preserves old data. <strong>Last scheduled check</strong> retains the actual scheduled snapshot time. The latest read-only row lives in a private per-account runtime cache, superseded by a later scheduled snapshot, without waiting behind full-site project collection.</p>
+<p>The account popup can refresh the selected account without spending credits. Readings use the current binding. The newer scheduled snapshot takes precedence once available.</p>
 <p>Open a server's name to edit its note. <strong>Save</strong>, <strong>Cancel</strong> and <strong>Clear</strong> are explicit: a successful save or cancellation closes the popover, cancellation discards unsaved input, and Clear empties the input without deleting the persisted note until Save. Conflicts and save failures preserve the editor and input.</p>
-<h2 id="manual-check-and-use">Manual check and use</h2>
-<p>After signing in, open the account control popup on the subscription page and choose <strong>检查并用卡</strong> (check and use a credit). Only after explicit confirmation does the server reload that account's current policy, live quota and available cards. It attempts at most one exact card only when the configured threshold and all existing time-window, forecast, identity and idempotency conditions pass. It does not wait for the next scheduled scan or weaken existing safeguards.</p>
-<p>Cancelling, viewing, ordinary refreshes and native form submissions without JavaScript never redeem. The action reports success, unmet conditions or an uncertain result with its check time; the checklist above remains explicitly the last scheduled snapshot. Do not repeat an uncertain action before reconciling the ledger and quota. Production acceptance only views or cancels the confirmation; synthetic accounts and cards validate consumption.</p>
+<h2 id="reset-credits">Reset credits</h2>
+<p>Expand a Codex account and choose <strong>强制用卡…</strong> to see its available cards, expiry and latest observations. <strong>刷新状态</strong> only reads data. To spend one credit, choose <strong>强制用一张卡</strong> and confirm the account. Cancelling, viewing and refreshing leave credits untouched.</p>
+<p>The server verifies the signed-in session, origin, single-use operation token, account binding, current usage and exact credit ID. The CRS management key must authorize consumption for that account. Pending and unresolved operations on the current window block duplicate requests. Never retry a timeout blindly.</p>
+<p>As of 0.5.11, automated and conditional redemption are retired. Legacy thresholds and enabled flags cannot authorize a charge. Reload previously open pages. Remove <code>--execute-resets</code> from scripts. The legacy read-only flag is optional.</p>
+<h2 id="backup-rotation">Backup rotation</h2>
+<p>Automatic backups in <code>config/backups</code> preserve the prior pages and snapshots for rollback. Preview first, then schedule the second command. By default a copy expires after seven full days.</p>
+<div class="highlight"><pre><span></span><code>chatglance<span class="w"> </span>runtime<span class="w"> </span>backups<span class="w"> </span>rotate<span class="w"> </span>--runtime-home<span class="w"> </span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.chatarch/glance"</span>
+chatglance<span class="w"> </span>runtime<span class="w"> </span>backups<span class="w"> </span>rotate<span class="w"> </span>--runtime-home<span class="w"> </span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.chatarch/glance"</span><span class="w"> </span>--retention-days<span class="w"> </span><span class="m">7</span><span class="w"> </span>--apply
+</code></pre></div>
+<p>Age comes from the UTC name. Eligible backups include dated <code>glance.yml.&lt;timestamp&gt;.bak</code> files and <code>refresh-&lt;timestamp&gt;</code> directories with complete manifests containing only routine publication files. Rotation skips manual archives, deployment changes, links and incomplete or unknown groups. It shares the refresh lock. Retry on the next run if busy. Live data, the credit ledger and separate release rollback packages are outside its scope. Use <code>runtime history prune</code> for the run journal.</p>
 <h2 id="service-boundary">Service boundary</h2>
-<h3 id="force-one-credit">Force one credit</h3>
-<p>The account popup's <strong>强制用一张卡</strong> (force one credit) skips automatic enablement, usage thresholds, remaining-time requirements, forecasts and business cooldowns. After separate confirmation, the server consumes at most one exact available credit for that account and reads back credits and usage without changing saved settings. Login, same-origin CSRF and duplicate protection still apply: in-flight or current uncertain operations block another consume, and timeouts never retry automatically. An expired old-window unknown record is archived only under force authorization, not relabelled as unconsumed. The management Key needs consume permission for the selected account.</p>
 <ul>
 <li><code>projects update-config</code> writes an <strong>explicit output path</strong>, not a deployment; a single-origin candidate cannot alias its inputs.</li>
 <li><code>runtime maintain</code> operates on an existing config and can validate, back up, or restart; confirm inputs, permissions, and backups before invoking it on any real runtime.</li>

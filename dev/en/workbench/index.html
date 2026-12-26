@@ -862,7 +862,7 @@
 <p>The optional Python workbench serves the main site from snapshots. Guests can see public projects and bookmarks only. Main sites with the workbench disabled and named instances keep the <a href="../deployment/">Go deployment</a>.</p>
 <h2 id="install-and-enable">Install and enable</h2>
 <p>Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install <code>ChatGlance[web]</code> and remove <code>server</code> from <code>modules</code>.</p>
-<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.10'</span>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.11'</span>
 chatglance<span class="w"> </span>--version
 chatglance<span class="w"> </span>--tree
 </code></pre></div>
@@ -885,7 +885,7 @@ chatglance<span class="w"> </span>--tree
 </ol>
 <h2 id="pages-and-snapshots">Pages and snapshots</h2>
 <p>Sign in and create a page at <code>/p/&lt;slug&gt;</code>. Edit the page to arrange widgets, notes and HTTPS links. Hiding a navigation item leaves access unchanged. Reload after a concurrent edit returns HTTP 409. Preserve <code>glance/private/layouts.sqlite3</code> on upgrade. The same account shares layouts across origins. ChatLogin keeps sessions in <code>tokens/ChatGlance/workbench.sqlite3</code> under the ChatArch home.</p>
-<p><code>modules</code> selects workbench pages. With no explicit page arguments, <code>chatglance refresh</code> uses <code>refresh_pages</code>. Snapshots in <code>data/</code> become visible without a restart. Manual refresh never redeems reset credits. On the main site, <code>--scheduled</code> may redeem credits for enabled subscriptions under existing policies.</p>
+<p><code>modules</code> selects workbench pages. With no explicit page arguments, <code>chatglance refresh</code> uses <code>refresh_pages</code>. Snapshots in <code>data/</code> become visible without a restart. Both manual and scheduled refreshes leave credits untouched.</p>
 <ul>
 <li><strong>Server</strong> requires <code>ChatServe&gt;=0.2.2,&lt;0.3</code>, <code>CHATSERVE_AUTH=glance</code> and the same operator. ChatServe owns its host registry, SSH material and task records. Use <code>/server/</code> and <code>/server/tasks</code> to inspect resources, tasks and logs. Writes stay on the standalone site. Both sites share <code>glance/data/server-status.json</code> and one collection job. Set <code>page.publish: false</code> in <code>config/server-inventory.yml</code> to keep snapshots and offline history without publishing the Go page. Keep <code>servers</code> in the refresh list.</li>
 <li><strong>Projects</strong> support <code>chatglance refresh projects --projects-owner ChatArch,OmniCAS</code>. Filter by organization in the multi-owner toolbar. Guests see counts from public repositories only. Published package probes run only for the first owner.</li>
@@ -921,9 +921,9 @@ chatglance<span class="w"> </span>--tree
 <li>The server checks Codex accounts, reset cards, XMRth and Alibaba Cloud traffic on its schedule. Expand an account to compare the latest attempt, last successful reading and reset card check. Each source can update independently. Historical values come from earlier successful checks.</li>
 <li>Chrome must be running, signed in and authorized for each site. ChatBrowser checks grants and free model quotas daily at 09:00 Beijing time. Starting in 0.2.3, it also checks AI Studio free quotas hourly. Earlier extensions keep the daily schedule.</li>
 <li>For temporary failures, ChatBrowser retries 5 and 30 minutes after the first failure. Version 0.2.3 also retries AI Studio availability redirects. If retries fail, it rechecks AI Studio free quotas and Gemini Ultra grants hourly until recovery. Successful grant checks return to the daily schedule. Check the extension for timing. For sign-in, identity or permission errors, verify the account, project and site access.</li>
-<li>The refresh button starts server collection. Browser sources use the results already saved by ChatBrowser. Page updates and manual refreshes never redeem reset cards, apply grants or add prepaid funds. Independently scheduled server jobs continue to follow existing automatic reset policies.</li>
+<li>The refresh button starts server collection. Browser sources use the results already saved by ChatBrowser. Page updates and manual refreshes never redeem reset cards, apply grants or add prepaid funds.</li>
 </ul>
-<p>The workbench retires the reset calendar in 0.5.9. Saved layouts omit that widget and preserve all others. Each account still shows its own reset times, credits and policy settings. Workbench refreshes and controls no longer contact the public reset feed. If a policy requires a forecast, automatic use and checked redemption stay blocked without one. The control panel lists the threshold and reason. Legacy Go mode retains its calendar.</p>
+<p>The workbench omits the reset calendar and public forecasts. Account rows retain reset times and credit details. Only an explicitly confirmed <strong>强制用一张卡</strong> can spend a credit.</p>
 <h2 id="google-ai">Google AI</h2>
 <p>Open <code>/account-limits#google-ai</code> after signing in to the main workbench. The first row shows the Gemini group's Antigravity usage over five hours and a week. Expand it for the other model group and the dated Google One plan. The plan and list price are manually verified. Server refreshes update quota readings, marked stale after 90 minutes. Developer grants and free Gemini API limits stay separate.</p>
 <ol>
