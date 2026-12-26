@@ -121,7 +121,7 @@ def _workbench_pages(config: dict, root: Path, collection: CollectionOptions) ->
         if not isinstance(pages, list) or any(key not in PAGE_KEYS for key in pages):
             raise RefreshError("invalid workbench refresh_pages")
         return list(dict.fromkeys(pages))
-    # A stale account snapshot must never opt a scheduled run into reset policies.
+    # A stale account snapshot must not opt a runtime into account collection.
     sources = {
         "projects": root / "data" / MODULES["projects"].snapshot,
         "servers": collection.server_inventory or root / "config/server-inventory.yml",
@@ -238,7 +238,7 @@ def _collect_page(key: str, root: Path, stage: Path, *, profiles: Sequence[str] 
                 history_path=previous_path if previous_path.exists() else None,
                 timeout=collection.account_timeout, reset_timeout=collection.reset_timeout,
                 no_public_reset=workbench or collection.no_public_reset, reset_base_url=collection.reset_base_url,
-                execute_resets=scheduled and instance is None,
+                execute_resets=False,
                 require_subscriptions=instance is not None,
                 **({"home": bound_home} if instance else {}),
                 **({"env_profile": instance.env_profile} if instance else {}),
@@ -388,7 +388,7 @@ def _publish(root: Path, stage: Path, payloads: dict[Path, str], *, instance: bo
 
 
 def refresh_runtime(runtime_home: str | Path | None = None, pages: Sequence[str] = (), *, glance_bin: str | Path | None = None, restart: bool = True, service_name: str = "chatarch-glance.service", profiles: Sequence[str] | None = None, actual_cli_tree: bool | None = None, allow_offline_regression: bool | None = None, scheduled: bool = False, collection: CollectionOptions | None = None, source: str | None = None, run_id: str | None = None) -> dict[str, Any]:
-    """Collect configured pages; only explicit scheduled mode may execute policy.
+    """Collect configured pages without redeeming reset credits, including scheduled runs.
 
     Failed pages retain their previous snapshots; successful and cached partial
     pages are validated and published together. Partial results return ok=False.
@@ -402,7 +402,7 @@ def refresh_runtime(runtime_home: str | Path | None = None, pages: Sequence[str]
     if source not in {"native", "manual", "scheduled", "browser"}:
         raise RefreshError("unknown refresh source")
     if scheduled and source != "scheduled":
-        raise RefreshError("scheduled policy execution requires a scheduled source")
+        raise RefreshError("scheduled refresh requires a scheduled source")
     collection = collection or CollectionOptions()
     actual_cli_tree = scheduled if actual_cli_tree is None else actual_cli_tree
     # Identity-fenced last-good rows make an offline observation safe to publish:
@@ -459,7 +459,7 @@ def refresh_runtime(runtime_home: str | Path | None = None, pages: Sequence[str]
         "changed": False,
         "published": False,
         "restarted": False,
-        "reset_execution": scheduled and instance is None and "account-limits" in selected,
+        "reset_execution": False,
         "backup_dir": None,
     }
     journal_finished = False
@@ -504,7 +504,6 @@ def refresh_runtime(runtime_home: str | Path | None = None, pages: Sequence[str]
                     raise RefreshError("configured page discovery failed") from exc
         if not selected:
             raise RefreshError("no configured generated pages to refresh")
-        result["reset_execution"] = scheduled and instance is None and "account-limits" in selected
         history.checkpoint(journal_id, requested_pages=selected)
         from .config import history_settings
         from .instances import instance_home
@@ -544,8 +543,6 @@ def refresh_runtime(runtime_home: str | Path | None = None, pages: Sequence[str]
                             counts = {"servers": update.data.get("count", 0), "online": update.data.get("online", 0)}
                         elif key == "account-limits":
                             status = update.data.get("refresh_status", {})
-                            if not update.data.get("codex"):
-                                result["reset_execution"] = False
                             counts = {"profiles": len(update.data.get("codex", [])), "ok": status.get("ok_count", 0), "failed": status.get("failed_count", 0)}
                             details = {"failed_profiles": status.get("failed_profiles", [])}
                             if workbench is None:

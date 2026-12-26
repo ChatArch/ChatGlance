@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Collect Codex usage and banked reset details for ChatGlance.
 
-Periodic scans use GET only unless both per-profile policy and real-execution
-settings are enabled. No model request is made; ChatCRS owns OAuth refresh.
-Policy/ledger decisions are made on fresh data before display-only stale fallbacks.
+All scans use read-only usage and reset-credit requests. ChatCRS owns OAuth
+refresh. Historical values are for display only.
 """
 from __future__ import annotations
 
@@ -17,6 +16,7 @@ import sys
 import urllib.error
 import urllib.request
 from copy import deepcopy
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -541,6 +541,9 @@ def _tracking_collection_guard(operation):
     @wraps(operation)
     def guarded(**kwargs):
         from .subscriptions import parse_subscriptions, selected_profiles, subscription_lock
+        execute = kwargs.get("execute_resets")
+        if execute is not None and execute is not False:
+            raise ValueError("collection is read-only; execute_resets must be false")
         settings = collection_settings(home=kwargs.get('home'), env_profile=kwargs.get('env_profile'))
         strict = kwargs.get('require_subscriptions', False)
         if type(strict) is not bool:
@@ -549,9 +552,6 @@ def _tracking_collection_guard(operation):
             _require_explicit_subscriptions(settings, kwargs.get('profiles'))
         override = kwargs.get('reset_policies')
         parse_policies(settings['reset_policies'] if override is None else override)
-        execute = kwargs.get('execute_resets')
-        if execute is not None and type(execute) is not bool:
-            raise ValueError('execute_resets must be boolean')
         names = selected_profiles(settings, explicit=kwargs.get('profiles'))
         if not names and parse_subscriptions(settings.get('subscriptions')) is None:
             raise ValueError('At least one explicit Codex profile is required')
@@ -567,9 +567,9 @@ def _tracking_collection_guard(operation):
 def collect_account_limits(*, profiles=None, output_path: str | Path, history_path: str | Path | None = None,
                            timeout: float = 20, reset_timeout: float = 20, no_public_reset: bool = False,
                            reset_policies: str | None = None, reset_base_url: str | None = None,
-                           execute_resets: bool | None = None, home: str | Path | None = None,
+                           execute_resets: bool | None = False, home: str | Path | None = None,
                            env_profile: str | None = None, require_subscriptions: bool = False) -> dict:
-    """Collect fresh usage/credits and apply policy, then write the safe snapshot.
+    """Collect fresh usage and credit details, then write the safe snapshot.
 
     This importable API is also used by the published CLI. No model smoke or
     package-local token refresh is performed; ChatCRS uses its standard token
@@ -580,11 +580,6 @@ def collect_account_limits(*, profiles=None, output_path: str | Path, history_pa
         _require_explicit_subscriptions(settings, profiles)
     reset_policies = settings['reset_policies'] if reset_policies is None else reset_policies
     reset_base_url = settings['reset_base_url'] if reset_base_url is None else reset_base_url
-    # A configured account's enabled flag is its only persistent permission.
-    # Explicit False is a per-call inspection mode, not another account setting.
-    execute_resets = True if execute_resets is None else execute_resets
-    if type(execute_resets) is not bool:
-        raise ValueError('execute_resets must be boolean')
     policies = parse_policies(reset_policies)
     from .subscriptions import parse_subscriptions, selected_profiles
     profiles = selected_profiles(settings, explicit=profiles)
@@ -595,12 +590,11 @@ def collect_account_limits(*, profiles=None, output_path: str | Path, history_pa
     output_path.parent.mkdir(parents=True, exist_ok=True)
     history = Path(history_path) if history_path is not None else None
     previous_profiles = load_previous_profiles(history)
-    # Fetch fresh forecast before any account may authorize a consuming request.
-    # History cache is still applied only after decisions and never supplies it.
+    # Legacy dashboards may still display a public forecast. It cannot trigger a redemption.
     public_reset = ({'source': PUBLIC_RESET_SOURCE, 'status': 'skipped', 'events': [], 'forecast': None}
                     if no_public_reset or not profiles else fetch_public_codex_reset(reset_timeout))
-    payloads = [profile_payload(profile, timeout, policy=policies.get(profile, ResetPolicy()),
-                execute=execute_resets, reset_base_url=reset_base_url or None, home=home,
+    payloads = [profile_payload(profile, timeout, policy=replace(policies.get(profile, ResetPolicy()), enabled=False),
+                execute=False, reset_base_url=reset_base_url or None, home=home,
                 forecast=public_reset.get('forecast'), **client_options) for profile in profiles]
     registry = parse_subscriptions(settings.get("subscriptions"))
     if registry is not None:
@@ -635,11 +629,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--fail-on-profile-error', action='store_true')
     parser.add_argument('--reset-policies')
     parser.add_argument('--reset-base-url')
-    parser.add_argument('--execute-resets', action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument('--no-execute-resets', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     result = collect_account_limits(profiles=args.profiles, output_path=args.output, history_path=args.history,
               timeout=args.timeout, reset_timeout=args.reset_timeout, no_public_reset=args.no_public_reset,
-              reset_policies=args.reset_policies, reset_base_url=args.reset_base_url, execute_resets=args.execute_resets)
+              reset_policies=args.reset_policies, reset_base_url=args.reset_base_url, execute_resets=False)
     print(f"wrote {args.output} profiles={len(result['codex'])} version={__version__}")
     return 1 if args.fail_on_profile_error and result['refresh_status']['failed_count'] else 0
 

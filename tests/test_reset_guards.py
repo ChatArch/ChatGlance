@@ -1,4 +1,4 @@
-"""Offline safety contract: exact quota windows and public 24h forecast veto."""
+"""Legacy policy diagnostics are isolated from read-only scans and manual force."""
 from datetime import datetime, timezone
 import json
 
@@ -66,13 +66,14 @@ def test_forecast_is_strictly_above_threshold(probability, eligible):
     forecast(horizon='48h'), forecast(source='https://example.com/'),
     forecast(stale=True), forecast(using_last_known_values=True),
 ])
-def test_unusable_forecast_fails_closed_even_with_execute(tmp_path, raw):
+def test_unusable_forecast_fails_closed_for_legacy_diagnostics(tmp_path, raw):
     client = GuardClient()
     row = resets.scan_profile('example', policy(), client=client, state_dir=tmp_path,
-                              now=NOW, execute=True, forecast=raw)
+                              now=NOW, forecast=raw)
     assert not client.posts
     assert not row['auto_reset']['eligible']
-    assert row['auto_reset']['reason'] == 'forecast_unavailable'
+    assert row['auto_reset']['reason'] == 'disabled'
+    assert resets.evaluate_policy(windows(), credits(), policy(), now=NOW, forecast=raw)['reason'] == 'forecast_unavailable'
     assert row['auto_reset']['forecast']['status'] != 'ok'
     assert not list(tmp_path.glob('*.sqlite3'))
 
@@ -80,7 +81,7 @@ def test_unusable_forecast_fails_closed_even_with_execute(tmp_path, raw):
 def test_exact_ttl_is_usable_and_safe_snapshot_omits_raw_fields(tmp_path):
     row = resets.scan_profile('example', policy(), client=GuardClient(), state_dir=tmp_path,
                               now=NOW, forecast=forecast(age=7200, raw_body='DO_NOT_RENDER'))
-    assert row['auto_reset']['status'] == 'dry_run'
+    assert row['auto_reset']['status'] == 'disabled'
     assert row['auto_reset']['forecast']['status'] == 'ok'
     assert 'DO_NOT_RENDER' not in json.dumps(row)
 
@@ -90,9 +91,11 @@ def test_weekly_target_is_independent_of_window_position(tmp_path, name):
     client = GuardClient(windows(weekly_name=name))
     row = resets.scan_profile('example', policy(), client=client, state_dir=tmp_path,
                               now=NOW, forecast=forecast())
-    assert row['auto_reset']['status'] == 'dry_run'
-    assert row['auto_reset']['target']['name'] == name
-    assert row['auto_reset']['target']['window_seconds'] == WEEK
+    assert row['auto_reset']['status'] == 'disabled'
+    assert row['auto_reset']['eligible'] is False
+    diagnostic = resets.evaluate_policy(client.data, credits(), policy(), now=NOW, forecast=forecast())
+    assert diagnostic['target']['name'] == name
+    assert diagnostic['target']['window_seconds'] == WEEK
     assert not client.posts
 
 
@@ -106,32 +109,38 @@ def test_weekly_target_is_independent_of_window_position(tmp_path, name):
 def test_short_or_missing_weekly_window_never_consumes(tmp_path, data):
     client = GuardClient(data)
     row = resets.scan_profile('example', policy(), client=client, state_dir=tmp_path,
-                              now=NOW, execute=True, forecast=forecast())
+                              now=NOW, forecast=forecast())
     assert not client.posts
     assert not row['auto_reset']['eligible']
 
 
-@pytest.mark.parametrize('cause', ['forecast_ttl', 'natural_reset', 'weekly_window'])
-def test_all_guards_are_rechecked_after_reservation(tmp_path, monkeypatch, cause):
+@pytest.mark.parametrize('cause', ['account', 'credit', 'window', 'expired_card'])
+def test_force_rechecks_identity_card_and_target_after_reservation(tmp_path, monkeypatch, cause):
     current = [NOW]
     monkeypatch.setattr(resets.time, 'time', lambda: current[0])
-    client = GuardClient(windows(seconds=129601 if cause == 'natural_reset' else 172800))
+    client = GuardClient()
+    cards = credits()
+    client.reset_credits = lambda: cards
     original = resets._reserve
 
     def delayed_reserve(*args):
         result = original(*args)
         current[0] += 2
-        if cause == 'weekly_window':
-            client.data['rate_limit']['secondary_window']['limit_window_seconds'] = 18000
+        if cause == 'account':
+            client.identity = 'different-account'
+        elif cause == 'credit':
+            cards['credits'][0]['id'] = 'other-card'
+        elif cause == 'expired_card':
+            cards['credits'][0]['expires_at'] = NOW + 1
+        else:
+            client.data['rate_limit']['primary_window']['reset_at'] = NOW + 1
         return result
 
     monkeypatch.setattr(resets, '_reserve', delayed_reserve)
-    row = resets.scan_profile('example', policy(), client=client, state_dir=tmp_path,
-                              execute=True, forecast=forecast(age=7199 if cause == 'forecast_ttl' else 0))
+    row = resets.force_profile('example', policy(), client=client, state_dir=tmp_path)
     assert not client.posts
     assert row['auto_reset']['status'] == 'conditions_expired'
-    if cause == 'forecast_ttl':
-        assert row['auto_reset']['forecast']['status'] == 'stale'
+    assert not row['auto_reset']['eligible']
 
 
 @pytest.mark.parametrize('missing', ['usage', 'credits'])
@@ -175,7 +184,8 @@ def test_ambiguous_matching_windows_never_consume(tmp_path):
     data['rate_limit']['primary_window'].update(limit_window_seconds=WEEK, used_percent=0)
     client = GuardClient(data)
     row = resets.scan_profile('example', policy(), client=client, state_dir=tmp_path,
-                              now=NOW, execute=True, forecast=forecast())
+                              now=NOW, forecast=forecast())
     assert not client.posts
     assert not row['auto_reset']['eligible']
-    assert row['auto_reset']['reason'] == 'target_window_ambiguous'
+    assert row['auto_reset']['reason'] == 'disabled'
+    assert resets.evaluate_policy(data, credits(), policy(), now=NOW, forecast=forecast())['reason'] == 'target_window_ambiguous'

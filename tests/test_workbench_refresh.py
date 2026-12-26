@@ -29,7 +29,7 @@ def workbench(runtime, monkeypatch):
 
 
 @pytest.mark.parametrize("mode", ["manual", "browser", "scheduled"])
-def test_accounts_keep_policy_and_private_history_without_go(workbench, monkeypatch, mode):
+def test_accounts_keep_read_only_credit_details_and_private_history_without_go(workbench, monkeypatch, mode):
     client = FakeClient()
     monkeypatch.setattr(codex_resets.CodexClient, "from_profile", lambda *a, **kw: client)
     monkeypatch.setattr(codex_resets.time, "time", lambda: NOW)
@@ -45,7 +45,10 @@ def test_accounts_keep_policy_and_private_history_without_go(workbench, monkeypa
     assert saved["resources"][0]["sections"] == ["usage_cards"]
     assert all("calendar_status" not in row and "calendar_cached" not in row for row in result["pages"])
     assert result["ok"] and result["published"] and not result["restarted"]
-    assert result["reset_execution"] == scheduled and len(client.posts) == int(scheduled)
+    assert result["reset_execution"] is False and not client.posts
+    assert saved["codex"][0]["auto_reset"]["execute"] is False
+    assert saved["codex"][0]["auto_reset"]["policy"]["enabled"] is False
+    assert saved["codex"][0]["reset_credits"]["available_count"] == 2
     record = show_refresh_run(workbench, result["run_id"])
     assert record["source"] == mode and record["status"] == "success"
     assert record["phases"]["validation"] == "passed" and record["phases"]["restart"] == "disabled"
@@ -60,7 +63,7 @@ def test_accounts_keep_policy_and_private_history_without_go(workbench, monkeypa
             assert (workbench / "data" / name).stat().st_mode & 0o777 == 0o600
 
 
-def test_workbench_skipped_forecast_still_vetoes_scheduled_credit(workbench, monkeypatch):
+def test_workbench_ignores_legacy_enabled_policy_and_skips_forecast(workbench, monkeypatch):
     client = FakeClient()
     monkeypatch.setattr(codex_resets.CodexClient, "from_profile", lambda *a, **kw: client)
     monkeypatch.setattr(codex_resets.time, "time", lambda: NOW)
@@ -71,7 +74,7 @@ def test_workbench_skipped_forecast_still_vetoes_scheduled_credit(workbench, mon
     result = refresh.refresh_runtime(workbench, pages=["account-limits"], scheduled=True, profiles=["work"])
     assert result["published"] and not client.posts
     saved = json.loads((workbench / "data/account-limits.json").read_text())
-    assert saved["codex"][0]["auto_reset"]["reason"] == "forecast_unavailable"
+    assert saved["codex"][0]["auto_reset"]["reason"] == "disabled"
 
 
 def test_existing_commands_skip_go_and_preserve_legacy_config(workbench, monkeypatch):

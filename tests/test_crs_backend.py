@@ -112,7 +112,7 @@ def test_later_invalid_account_aborts_entire_batch_before_any_io(monkeypatch, tm
         public.append(args)
         return {"status": "ok", "events": [], "forecast": None}
     monkeypatch.setattr(collector, "fetch_public_codex_reset", forecast)
-    with pytest.raises(ValueError, match="CRS"):
+    with pytest.raises(ValueError, match="read-only" if execute else "CRS"):
         collect(tmp_path, profiles="first second", no_public_reset=False, execute_resets=execute,
                 reset_policies='{"first":{"enabled":true},"second":{"enabled":true}}')
     assert calls == local == public == client.posts == []
@@ -127,42 +127,44 @@ def test_valid_account_id_grammar_is_preserved_without_normalizing(monkeypatch, 
     assert calls[0]["account_id"] == account
 
 
-def test_manual_crs_collection_preserves_enabled_policy_without_consumption(monkeypatch, tmp_path):
+def test_manual_crs_collection_ignores_legacy_enabled_policy(monkeypatch, tmp_path):
     configure(monkeypatch)
     client, _, local = install_managed_fixture(monkeypatch)
     result = collect(tmp_path, reset_policies='{"work":{"enabled":true}}', execute_resets=False)
     row = result["codex"][0]
     assert row["status"] == "ok"
-    assert row["auto_reset"]["policy"]["enabled"] is True
-    assert row["auto_reset"]["status"] == "dry_run"
+    assert row["auto_reset"]["policy"]["enabled"] is False
+    assert row["auto_reset"]["status"] == "disabled"
     assert not client.posts and not local
 
 
-def test_crs_scheduled_policy_uses_existing_consume_and_readback_guards(monkeypatch, tmp_path):
+def test_crs_collection_rejects_obsolete_execution_before_readback(monkeypatch, tmp_path):
     configure(monkeypatch)
-    client, _, local = install_managed_fixture(monkeypatch)
-    result = collect(tmp_path, reset_policies='{"work":{"enabled":true}}', execute_resets=True)
-    row = result["codex"][0]
-    assert len(client.posts) == 1
-    assert row["auto_reset"]["status"] == "reset_verified"
-    assert row["reset_credits"]["available_count"] == 1
-    assert row["token_service"] == "CRS"
-    assert not local
+    client, remote, local = install_managed_fixture(monkeypatch)
+    with pytest.raises(ValueError, match="read-only"):
+        collect(tmp_path, reset_policies='{"work":{"enabled":true}}', execute_resets=True)
+    assert not client.posts and not remote and not local
+    assert not (tmp_path / "snapshot.json").exists()
 
 
-def test_remote_uncertainty_blocks_same_account_alias(monkeypatch, tmp_path):
+def test_remote_uncertainty_blocks_same_account_alias_and_scans(monkeypatch, tmp_path):
     configure(monkeypatch, {"work": "account-01", "alias": "account-01"})
     client, _, local = install_managed_fixture(monkeypatch, client=FakeClient("timeout"))
-    result = collect(tmp_path, profiles="work alias", reset_policies='{"work":{"enabled":true},"alias":{"enabled":true}}', execute_resets=True)
+    opts = collector._managed_client_options(collection_settings(home=tmp_path), ["work", "alias"])
+    first = resets.force_profile("work", home=tmp_path, **opts)
+    second = resets.force_profile("alias", home=tmp_path, **opts)
+    assert first["auto_reset"]["status"] == "uncertain"
+    assert second["auto_reset"]["status"] == "blocked_pending"
+    result = collect(tmp_path, profiles="work alias", reset_policies='{"work":{"enabled":true},"alias":{"enabled":true}}')
     assert len(client.posts) == 1
-    assert [r["auto_reset"]["status"] for r in result["codex"]] == ["uncertain", "blocked_pending"]
+    assert [r["auto_reset"]["status"] for r in result["codex"]] == ["blocked_pending"] * 2
     assert not local
 
 
 def test_remote_auth_failure_is_safe_and_does_not_fallback(monkeypatch, tmp_path):
     configure(monkeypatch)
     _, calls, local_calls = install_managed_fixture(monkeypatch, error=RuntimeError("token=NEVER_RENDER"))
-    result = collect(tmp_path, execute_resets=True, reset_policies='{"work":{"enabled":true}}')
+    result = collect(tmp_path, reset_policies='{"work":{"enabled":true}}')
     row = result["codex"][0]
     assert row["status"] == "error"
     assert row["token_service"] == "CRS"
@@ -217,7 +219,7 @@ def test_remote_failure_keeps_cached_display_but_never_uses_it_for_policy(monkey
     previous = tmp_path / "history.json"
     previous.write_text(json.dumps(first))
     install_managed_fixture(monkeypatch, error=RuntimeError("secret=NEVER_RENDER"))
-    second = collect(tmp_path, history_path=previous, execute_resets=True,
+    second = collect(tmp_path, history_path=previous,
                      reset_policies='{"work":{"enabled":true}}')
     row = second["codex"][0]
     assert row["status"] == "error" and row["using_last_known_values"] is True
