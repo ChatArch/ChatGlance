@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.5.11 - 2026-12-27
+
+- Remove automatic and policy-based reset card use. All collectors and refresh jobs are read-only for credits. Only the signed-in, explicitly confirmed force action can spend one card.
+- Add `runtime backups rotate` with a seven-day default, preview and opt-in removal of recognized refresh bundles and legacy configuration backups. Preserve manual archives and deployment state.
+
 ## 0.5.10 - 2026-12-26
 
 - Read opt-in Gemini web observations for named Google AI accounts. Verify the source and account before showing usage, report automatic checks independently of plan dates, and hide readings when checks fail or windows reset.

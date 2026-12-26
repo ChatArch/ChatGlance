@@ -51,7 +51,7 @@ page:
 - 所有页面新鲜成功时返回 0；部分失败或缓存降级返回 1，同时输出实际结果。`--json-output` 的 `run_id`、`source`、`ok`、`pages`、`changed`、`published`、`restarted` 和 `backup_dir` 可供自动化读取。
 - 服务器出现在线→不可达变化时，手动、定时和浏览器刷新发布真实离线状态；可选显式 `server_id`（缺省时由 alias 与受审 target/user/port 派生）及连接身份完全匹配时，原卡片保留并标旧最后成功硬件值，同时以可读、带时区的独立行显示最后成功与本次尝试时间。从未成功或身份变化时明确显示无历史数据。原生 CLI 仅需旧式整页阻止时使用 `--no-allow-offline-regression`。
 - 每次 manual/scheduled/browser 尝试（含 busy、全失败、校验/发布/重启错误）写入 `private/refresh-history`。记录只含 allowlist 元数据；不保存异常原文、stdout/stderr、配置或账号快照。typed 默认保留 30 天、总量 256 MiB，并自动清理确认归属且未受保护的旧 bundle；CLI `prune` 默认只预览。
-- 手动刷新始终按只读监控方式调用订阅采集，**不会兑换重置卡，也不会修改既有自动重置策略**。自动用卡不另设重置调度：它只在`--scheduled`的同一次订阅刷新中，使用刚读取的数据完成判断并最多消费一次。
+- 定时、手动及浏览器刷新只读额度与卡片。旧策略和快照均不能授权消费。
 
 ## Python 接口与脚本
 

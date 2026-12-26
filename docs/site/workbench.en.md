@@ -7,7 +7,7 @@ The optional Python workbench serves the main site from snapshots. Guests can se
 Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install `ChatGlance[web]` and remove `server` from `modules`.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.10'
+python -m pip install 'ChatGlance[web,server]==0.5.11'
 chatglance --version
 chatglance --tree
 ```
@@ -35,7 +35,7 @@ The main runtime lives at `$CHATARCH_HOME/glance`, by default `~/.chatarch/glanc
 
 Sign in and create a page at `/p/<slug>`. Edit the page to arrange widgets, notes and HTTPS links. Hiding a navigation item leaves access unchanged. Reload after a concurrent edit returns HTTP 409. Preserve `glance/private/layouts.sqlite3` on upgrade. The same account shares layouts across origins. ChatLogin keeps sessions in `tokens/ChatGlance/workbench.sqlite3` under the ChatArch home.
 
-`modules` selects workbench pages. With no explicit page arguments, `chatglance refresh` uses `refresh_pages`. Snapshots in `data/` become visible without a restart. Manual refresh never redeems reset credits. On the main site, `--scheduled` may redeem credits for enabled subscriptions under existing policies.
+`modules` selects workbench pages. With no explicit page arguments, `chatglance refresh` uses `refresh_pages`. Snapshots in `data/` become visible without a restart. Both manual and scheduled refreshes leave credits untouched.
 
 - **Server** requires `ChatServe>=0.2.2,<0.3`, `CHATSERVE_AUTH=glance` and the same operator. ChatServe owns its host registry, SSH material and task records. Use `/server/` and `/server/tasks` to inspect resources, tasks and logs. Writes stay on the standalone site. Both sites share `glance/data/server-status.json` and one collection job. Set `page.publish: false` in `config/server-inventory.yml` to keep snapshots and offline history without publishing the Go page. Keep `servers` in the refresh list.
 - **Projects** support `chatglance refresh projects --projects-owner ChatArch,OmniCAS`. Filter by organization in the multi-owner toolbar. Guests see counts from public repositories only. Published package probes run only for the first owner.
@@ -83,9 +83,9 @@ The page reads the latest results every minute while visible and when you return
 - The server checks Codex accounts, reset cards, XMRth and Alibaba Cloud traffic on its schedule. Expand an account to compare the latest attempt, last successful reading and reset card check. Each source can update independently. Historical values come from earlier successful checks.
 - Chrome must be running, signed in and authorized for each site. ChatBrowser checks grants and free model quotas daily at 09:00 Beijing time. Starting in 0.2.3, it also checks AI Studio free quotas hourly. Earlier extensions keep the daily schedule.
 - For temporary failures, ChatBrowser retries 5 and 30 minutes after the first failure. Version 0.2.3 also retries AI Studio availability redirects. If retries fail, it rechecks AI Studio free quotas and Gemini Ultra grants hourly until recovery. Successful grant checks return to the daily schedule. Check the extension for timing. For sign-in, identity or permission errors, verify the account, project and site access.
-- The refresh button starts server collection. Browser sources use the results already saved by ChatBrowser. Page updates and manual refreshes never redeem reset cards, apply grants or add prepaid funds. Independently scheduled server jobs continue to follow existing automatic reset policies.
+- The refresh button starts server collection. Browser sources use the results already saved by ChatBrowser. Page updates and manual refreshes never redeem reset cards, apply grants or add prepaid funds.
 
-The workbench retires the reset calendar in 0.5.9. Saved layouts omit that widget and preserve all others. Each account still shows its own reset times, credits and policy settings. Workbench refreshes and controls no longer contact the public reset feed. If a policy requires a forecast, automatic use and checked redemption stay blocked without one. The control panel lists the threshold and reason. Legacy Go mode retains its calendar.
+The workbench omits the reset calendar and public forecasts. Account rows retain reset times and credit details. Only an explicitly confirmed **强制用一张卡** can spend a credit.
 
 ## Google AI
 

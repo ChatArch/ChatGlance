@@ -37,6 +37,8 @@ chatglance
 │   ├── controls
 │   ├── adopt
 │   ├── check
+│   ├── backups
+│   │   └── rotate
 │   ├── history
 │   │   ├── list
 │   │   ├── prune
@@ -95,4 +97,6 @@ chatglance
     └── update-config
 ```
 
-`subscriptions` manages explicit CRS profile/account references through ChatEnv; mutations preview unless `--execute` persists them, and tracking does not change automatic-use policy. `collect` handles account usage and an optional reset calendar, selecting enabled subscriptions by default. Workbench `refresh` always skips the public reset feed. `control-serve` is an authenticated local toggle endpoint. Scheduled reset execution requires explicit `refresh --scheduled` and per-account policy; rendering a page does not authorize consumption. Review access controls before using real accounts.
+`subscriptions` manages tracked CRS account references. Writes require `--execute`. The collector only reads usage and credits. The authenticated panel requires a separate confirmation to spend one credit.
+
+Use `runtime backups rotate` to preview the seven-day rotation. Add `--apply` to remove eligible backups.
