@@ -7,7 +7,7 @@ The optional Python workbench serves the main site from snapshots. Guests can se
 Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install `ChatGlance[web]` and remove `server` from `modules`.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.9'
+python -m pip install 'ChatGlance[web,server]==0.5.10'
 chatglance --version
 chatglance --tree
 ```
@@ -96,6 +96,19 @@ Open `/account-limits#google-ai` after signing in to the main workbench. The fir
 3. Add `{id: google-ai, type: google-ai, enabled: true}` to `sources` in `config/resource-subscriptions.yml` and refresh subscriptions. A different login suppresses prior usage. Page views only read snapshots. No API key or model request is needed. Disabling the source hides the row immediately.
 
 You can give the original account a short `label`. Add each additional account with a unique entry like `{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: gemini-web}`. Store its matching `id`, plan and verification date in `private/google-ai/<id>.json`. An optional `gemini_usage` object holds a dated [Gemini web reading](https://gemini.google.com/usage) with `observed_at` and two entries, `5h` and `weekly`, each containing `used_percent` and an optional `reset_at`. Include time zones. Web observations never invoke the local CLI. Refresh preserves the observation time and drops old readings at reset.
+
+### Automatic Gemini web usage by account
+
+Keep the `gemini-web` source above. Add `"auto_update": true` and `"account_sha256"` to that account's `private/google-ai/<id>.json` plan file. Use the lowercase, 64-character hexadecimal SHA-256 digest of the trimmed, lowercased login email encoded as UTF-8. Use a separate browser profile signed into that account and schedule the paired collector every 30 minutes.
+
+The collector atomically writes `<id>.browser.json` in the same private directory. Only the following fields are accepted.
+
+- `schema` is the integer 1. Both `id` and `account_sha256` must match the configured account.
+- `attempted_at` records the latest check. Use UTC timestamps with second precision such as `2026-12-01T10:00:00Z`.
+- For `status` equal to `ok`, `last_success_at` must equal `gemini_usage.observed_at` and be no later than `attempted_at`. The other two fields of `gemini_usage` are `5h` and `weekly`. Each holds a numeric `used_percent` between 0 and 100 and a `reset_at` timestamp or `null` when unknown.
+- For `auth_error`, `account_mismatch`, `network_error` or `invalid_data`, set both `last_success_at` and `gemini_usage` to `null`.
+
+The signed-in subscriptions page and home summary read this file directly. Automatic mode ignores manual readings and saved snapshots. A failure hides usage immediately. Observations older than 90 minutes are marked historical and each window disappears at reset. The plan verification date stays separate. The workbench never displays the account digest, launches the browser or switches accounts. Remove `auto_update` or set it to `false` to restore manual readings.
 
 ## Gemini API free tier
 

@@ -7,7 +7,7 @@
 在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 `ChatGlance[web]` 并从 `modules` 移除 `server`。
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.9'
+python -m pip install 'ChatGlance[web,server]==0.5.10'
 chatglance --version
 chatglance --tree
 ```
@@ -96,6 +96,19 @@ chatglance --tree
 3. 在 `config/resource-subscriptions.yml` 的 `sources` 中添加 `{id: google-ai, type: google-ai, enabled: true}`。刷新订阅页数据。账号不符时停止显示旧额度。网页只读快照，无需登录 Google、提交提示或配置 API 密钥。停用来源立即隐藏该行。
 
 如有多个账号，可为原账号设置短名称 `label`。其他账号逐一增加来源，例如 `{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: gemini-web}`。每行独立使用 `private/google-ai/<id>.json`。文件中需有匹配的 `id`、套餐及核验日期。可选的 `gemini_usage` 记录 [Gemini 网页用量](https://gemini.google.com/usage) 的 `observed_at` 时间和 `5h`、`weekly` 两项，每项包含已用百分数 `used_percent` 与可选重置时间 `reset_at`。时间须包含时区。网页读数不会调用本机 Antigravity。重新载入保留原核验时间，窗口重置后隐藏旧数值。
+
+### 按账号自动读取 Gemini 网页用量
+
+保留上面的 `gemini-web` 来源配置。在对应账号的 `private/google-ai/<id>.json` 套餐文件里添加 `"auto_update": true` 和 `"account_sha256"`。摘要为登录邮箱去掉首尾空白、转小写后按 UTF-8 计算的 64 位小写十六进制 SHA-256。用独立浏览器资料登录目标账号，将配对的采集器设为每 30 分钟检查一次。
+
+采集器在同一私有目录原子写入 `<id>.browser.json`。仅允许以下字段。
+
+- `schema` 是整数 1，`id` 和 `account_sha256` 必须匹配上述来源与套餐。
+- `attempted_at` 是最近一次自动检查时间。全部时间戳使用 UTC 秒级格式，例如 `2026-12-01T10:00:00Z`。
+- `status` 为 `ok` 时，`last_success_at` 等于 `gemini_usage.observed_at` 且不晚于 `attempted_at`。`gemini_usage` 另含 `5h` 和 `weekly`，各含 0 至 100 的数值 `used_percent`，以及重置时间 `reset_at`。未提供重置时间时写入 `null`。
+- `status` 为 `auth_error`、`account_mismatch`、`network_error` 或 `invalid_data` 时，`last_success_at` 和 `gemini_usage` 都须为 `null`。
+
+工作台在登录后的订阅页和首页摘要直接读取该文件。自动模式忽略套餐中的手动读数和上次快照。检查失败立即隐藏额度，观测超过 90 分钟标为历史值，窗口重置后隐藏对应读数。套餐核验日期保持独立。页面不展示身份摘要，也不会启动浏览器或切换账号。移除 `auto_update` 或设为 `false` 可恢复单次核验模式。
 
 ## Gemini API 免费额度
 

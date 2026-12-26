@@ -144,6 +144,7 @@ def _google_account(source: dict) -> str:
     key = html_text(google_ai.row_id(source))
     alias = google_ai.label(source)
     web = source.get("usage_source") == "gemini-web"
+    automatic = web and source.get("auto_update") is True
     provider = "Gemini 网页" if web else "Antigravity"
     plan = google_ai.plan_fields(source)
     title = html_text(plan.get("plan"), "Google AI")
@@ -164,7 +165,7 @@ def _google_account(source: dict) -> str:
         facts.append("套餐待核验")
 
     status = text_value(source.get("status"))
-    stale = bool(source.get("stale"))
+    stale = bool(source.get("stale")) and (not automatic or status == "overdue")
     windows = source.get("windows")
     if not isinstance(windows, dict) or status == "account_mismatch" or (status != "ok" and not stale):
         windows = {}
@@ -185,7 +186,7 @@ def _google_account(source: dict) -> str:
             missing |= unknown
     message = {
         "ok": "部分额度未知" if missing else "",
-        "pending": "等待网页核验" if web else "等待首次采集",
+        "pending": "等待网页核验" if web and not automatic else "等待首次采集",
         "account_mismatch": f"请核对 {provider} 登录账号",
         "auth_error": f"请重新登录 {provider}",
         "network_error": "额度查询失败",
@@ -199,11 +200,19 @@ def _google_account(source: dict) -> str:
     success = local_time(source.get("last_successful_at"))
     activity = timings(checked, success, failed=status != "ok" or stale)
     if web:
-        mode = "自动采集" if source.get("auto_update") is True else "单次核验"
-        origin = f"Gemini 网页 · {mode}"
-        observation = f"网页核验 {success:%m-%d %H:%M}" if success else "暂无网页核验记录"
-        if success and success == checked:
-            activity = f"网页核验 {success:%Y-%m-%d %H:%M}"
+        if automatic:
+            origin = "Gemini 网页 · 自动采集 · 每 30 分钟"
+            observation = f"最近自动检查 {checked:%m-%d %H:%M}" if checked else "暂无自动检查记录"
+            activity = f"最近自动检查 {checked:%Y-%m-%d %H:%M}" if checked else "暂无自动检查记录"
+            if success and status in ("ok", "overdue"):
+                activity += f" · 用量观测 {success:%Y-%m-%d %H:%M}"
+            else:
+                activity += " · 暂无有效读数"
+        else:
+            origin = "Gemini 网页 · 单次核验"
+            observation = f"网页核验 {success:%m-%d %H:%M}" if success else "暂无网页核验记录"
+            if success and success == checked:
+                activity = f"网页核验 {success:%Y-%m-%d %H:%M}"
         usage = ('<a href="https://gemini.google.com/usage" target="_blank" rel="noopener noreferrer">'
                  'Gemini 网页用量 ↗</a> · 请用对应账号查看')
     else:

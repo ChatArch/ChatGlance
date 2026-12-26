@@ -150,6 +150,7 @@ def google_snapshot(source: dict, private_root: Path | None, prior: dict, now: d
                     collect: bool = False) -> dict:
     """Load membership metadata separately from the usage snapshot. Never fall back across accounts."""
     plan = {}
+    browser = None
     web = source.get("usage_source") == "gemini-web"
     filename = google_ai.row_id(source) + ".json" if web else "plan.json"
     if private_root is not None:
@@ -157,10 +158,15 @@ def google_snapshot(source: dict, private_root: Path | None, prior: dict, now: d
         try:
             if not private_root.is_symlink() and not folder.is_symlink():
                 plan = _private_json(folder / filename, 4096)
+                if web and plan.get("auto_update") is True:
+                    path = folder / (google_ai.row_id(source) + ".browser.json")
+                    if path.is_symlink() or path.exists():
+                        browser = _private_json(path, 4096)
         except (OSError, ValueError, TypeError, RecursionError):
-            pass
+            # A broken browser file is an error, distinct from waiting for the first attempt.
+            browser = {}
     if web:
-        return google_ai.web_observation(source, plan, now)
+        return google_ai.web_observation(source, plan, now, browser=browser)
     row = google_ai.observation(plan, prior, now, collect=collect)
     if google_ai.label(source):
         row["label"] = google_ai.label(source)
