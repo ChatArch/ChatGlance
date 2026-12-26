@@ -189,7 +189,48 @@ def observation(plan: dict, prior: dict, now: datetime, *, collect: bool = False
     return result
 
 
-def web_observation(source: dict, plan: dict, now: datetime) -> dict:
+def _utc_second(value: str) -> datetime:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value):
+        raise ValueError
+    return _time(value)
+
+
+def _browser_reading(row: dict, account: str, browser: dict | None, now: datetime) -> dict | None:
+    """Only a verified success may supply windows. No private fields enter the projection."""
+    if not isinstance(account, str) or not re.fullmatch("[0-9a-f]{64}", account):
+        return None
+    if browser is None:
+        row["status"] = "pending"
+        return None
+    keys = {"schema", "id", "account_sha256", "status", "attempted_at", "last_success_at", "gemini_usage"}
+    if (not isinstance(browser, dict) or browser.keys() != keys or type(browser["schema"]) is not int
+            or browser["schema"] != 1 or browser["status"] not in ("ok", *_ERRORS)):
+        return None
+    if browser["id"] != row["id"] or browser["account_sha256"] != account:
+        row["status"] = "account_mismatch"
+        return None
+    attempt = _utc_second(browser["attempted_at"])
+    if attempt > now + timedelta(minutes=5):
+        return None
+    row["checked_at"] = attempt.isoformat()
+    usage = browser["gemini_usage"]
+    if browser["status"] != "ok":
+        if usage is None and browser["last_success_at"] is None:
+            row["status"] = browser["status"]
+        return None
+    if (not isinstance(usage, dict) or usage.keys() != {"observed_at", "5h", "weekly"}
+            or usage["observed_at"] != browser["last_success_at"] or _utc_second(usage["observed_at"]) > attempt):
+        return None
+    for period in ("5h", "weekly"):
+        item = usage[period]
+        if not isinstance(item, dict) or item.keys() != {"used_percent", "reset_at"}:
+            return None
+        if item["reset_at"] is not None:
+            _utc_second(item["reset_at"])
+    return usage
+
+
+def web_observation(source: dict, plan: dict, now: datetime, *, browser: dict | None = None) -> dict:
     """Read a dated Gemini web observation without running or reusing the local CLI."""
     key = row_id(source)
     row = {"id": key, "type": TYPE, "usage_source": "gemini-web", "label": label(source),
@@ -200,10 +241,19 @@ def web_observation(source: dict, plan: dict, now: datetime) -> dict:
             or _day(fields["plan_checked_on"]) > now.astimezone(timezone(timedelta(hours=8))).date()):
         return row
     row.update(fields)
-    reading = plan.get("gemini_usage")
-    if reading is None:
-        return dict(row, status="pending")
+    automatic = plan.get("auto_update", False)
+    if type(automatic) is not bool:
+        return row
     try:
+        if automatic:
+            row["auto_update"] = True
+            reading = _browser_reading(row, plan.get("account_sha256"), browser, now)
+            if reading is None:
+                return row
+        else:
+            reading = plan.get("gemini_usage")
+            if reading is None:
+                return dict(row, status="pending")
         checked = _time(reading["observed_at"])
         if checked > now + timedelta(minutes=5):
             return row
@@ -221,6 +271,6 @@ def web_observation(source: dict, plan: dict, now: datetime) -> dict:
                 windows["gemini-" + period] = window
         stale = len(windows) < 2 or now - checked > timedelta(minutes=90)
         return dict(row, windows=windows, status="overdue" if stale else "ok", stale=stale,
-                    checked_at=checked.isoformat(), last_successful_at=checked.isoformat())
+                    checked_at=row["checked_at"] or checked.isoformat(), last_successful_at=checked.isoformat())
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
         return row

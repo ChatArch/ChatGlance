@@ -100,7 +100,7 @@ def _google_help(accounts: list[dict]) -> str:
     if any(row.get("auto_update") is not True for row in web):
         notes.append("标注单次核验的 Gemini 网页额度不会自动更新。")
     if any(row.get("auto_update") is True for row in web):
-        notes.append("已启用自动采集的 Gemini 网页额度按计划更新。")
+        notes.append("已启用自动采集的 Gemini 网页额度每 30 分钟检查一次。")
     notes.append("Google One 套餐信息以展开后显示的核验日期为准。")
     return f'<p><strong>Google AI</strong> {"".join(notes)}</p>'
 

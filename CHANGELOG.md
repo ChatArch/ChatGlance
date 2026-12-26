@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.5.10 - 2026-12-26
+
+- Read opt-in Gemini web observations for named Google AI accounts. Verify the source and account before showing usage, report automatic checks independently of plan dates, and hide readings when checks fail or windows reset.
+
 ## 0.5.9 - 2026-12-26
 
 - Retire the workbench reset calendar and its external feed. Existing layouts retain their other widgets, order and revision. Account reset times and credit settings remain available. Policies requiring a forecast keep blocking automatic and checked redemption without one.

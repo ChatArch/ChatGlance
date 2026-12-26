@@ -23,7 +23,7 @@ ChatGlance collects project, server, site and subscription snapshots for a perso
 Use Python 3.10 or newer in the main site's environment. Choose `ChatGlance[web]` for the workbench alone. The following command also installs ChatServe 0.2.2 or a compatible later 0.2.x release for read-only Server access.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.9'
+python -m pip install 'ChatGlance[web,server]==0.5.10'
 chatglance --version
 chatglance --tree
 ```
@@ -31,7 +31,7 @@ chatglance --tree
 Configure ChatEnv, `config/workbench.json` and allowed origins using the [workbench guide](docs/site/workbench.en.md). Run `chatglance runtime check`, then start the site with `chatglance runtime serve`. The workbench reads snapshots directly and picks up refreshed data without a restart.
 
 - Filter projects by GitHub organization. Configure [repository annotations](docs/site/workbench.en.md) to search summaries, browse by purpose and filter tags or placeholders. Site health can come from remote Gatus. Server reuses the existing server snapshot and provides read-only access to resources, tasks and logs.
-- Add a [personal Google AI subscription](docs/site/workbench.en.md#google-ai) above Codex accounts in the signed-in workbench. The main runtime reads Antigravity usage only when configured.
+- Add a [personal Google AI subscription](docs/site/workbench.en.md#google-ai) above Codex accounts in the signed-in workbench. The main runtime reads Antigravity usage only when configured. Additional accounts can display account-bound Gemini web readings from a browser collector scheduled every 30 minutes.
 - Browse grants, Codex accounts, model limits and network traffic in the signed-in subscriptions view. Filter accounts that need attention or search across all free models.
 - Check the monthly Gemini Ultra developer grant, expiry and application status separately from the Gemini API limits. The offer does not establish a balance.
 - Show per-model Gemini API free-tier peaks and limits over the past day via ChatBrowser. See [workbench setup](docs/site/workbench.en.md). ChatGlance needs no Gemini API key.

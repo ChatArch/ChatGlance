@@ -34,6 +34,7 @@ def test_release_metadata_and_changelog():
         assert requirement in docs_deps
     changelog = (ROOT / "CHANGELOG.md").read_text()
     assert changelog.startswith("# Changelog\n\n## Unreleased\n")
+    assert "## 0.5.10 - 2026-12-26\n" in changelog
     assert "## 0.5.9 - 2026-12-26\n" in changelog
     assert "## 0.5.8 - 2026-12-26\n" in changelog
     assert "## 0.5.7 - 2026-12-16\n" in changelog
