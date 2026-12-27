@@ -34,7 +34,7 @@ def valid_source(source: dict) -> bool:
     fields = {"id", "type", "enabled", "label"}
     if source["id"] == TYPE:
         return set(source) <= fields
-    return (set(source) == fields | {"usage_source"} and source["usage_source"] == "gemini-web")
+    return (set(source) == fields | {"usage_source"} and source["usage_source"] in ("gemini-web", "antigravity-cli"))
 
 
 def _day(value):
@@ -109,23 +109,42 @@ def parse_usage(raw: dict) -> dict:
     return windows
 
 
-def _agy(*args):
+def _profile_home(key: str) -> Path:
+    """Resolve a named CLI profile under the application home, never from a caller-supplied path."""
+    if key == TYPE or row_id({"id": key}) != key:
+        raise ValueError("invalid Google AI profile")
+    base = Path(os.environ.get("CHATARCH_HOME") or Path.home() / ".chatarch")
+    profile = base / "tokens" / "Antigravity" / key
+    if not base.is_absolute() or profile.resolve() != profile or not profile.is_dir():
+        raise FileNotFoundError("missing or unsafe Antigravity profile")
+    info = profile.stat()
+    if info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise PermissionError("Antigravity profile must be private")
+    return profile
+
+
+def _agy(*args, profile: Path | None = None):
     # Use the operator's installed CLI and existing session only, never a
     # command from the source file, a repository-local executable or a prompt.
     home = Path.home()
     env = {k: v for k, v in os.environ.items() if k.lower() in (
         "home", "user", "lang", "tmpdir", "all_proxy", "http_proxy", "https_proxy", "no_proxy",
     )}
-    proc = subprocess.run([home / ".local/bin/agy", *args], cwd=home, env=env, stdin=subprocess.DEVNULL,
+    env.update(BROWSER="/usr/bin/false", AGY_CLI_DISABLE_AUTO_UPDATE="true")
+    if profile is not None:
+        # Use the official CLI's own independent sign-in. Never switch the
+        # user's active account or inherit other API keys from the parent.
+        env.update(HOME=str(profile), USERPROFILE=str(profile), AGY_CLI_FORCE_FILE_TOKEN_STORAGE="1")
+    proc = subprocess.run([home / ".local/bin/agy", *args], cwd=profile or home, env=env, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15, check=True)
     if len(proc.stdout) > 256_000:
         raise ValueError
     return proc.stdout.decode("utf-8").strip()
 
 
-def signed_in_account() -> str:
+def signed_in_account(*, profile: Path | None = None) -> str:
     try:
-        text = _agy("login", "--status")
+        text = _agy("login", "--status", profile=profile) if profile else _agy("login", "--status")
     except subprocess.CalledProcessError:
         return ""
     match = re.fullmatch(r"Signed in as ([^@\s]+@[^@\s]+) \(Google OAuth\)\.", text)
@@ -153,38 +172,63 @@ def _read_cache(prior: dict, now: datetime) -> dict:
     return dict(cache, windows=windows, status=state, last_successful_at=success.isoformat(), stale=state != "ok")
 
 
-def observation(plan: dict, prior: dict, now: datetime, *, collect: bool = False) -> dict:
-    """Project an account-bound cache. Only refresh jobs may opt into CLI access."""
-    result = {"id": TYPE, "type": TYPE, "status": "invalid_data", "checked_at": None,
+def observation(plan: dict, prior: dict, now: datetime, *, collect: bool = False,
+                source: dict | None = None) -> dict:
+    """Project one account's observations. Only a refresh job may run the CLI."""
+    isolated = source is not None
+    key = row_id(source) if isolated else TYPE
+    result = {"id": key, "type": TYPE, "status": "invalid_data", "checked_at": None,
               "last_successful_at": None, "stale": False, "windows": {}}
+    if isolated:
+        result.update(usage_source="antigravity-cli", label=label(source))
+        if (key == TYPE or plan.get("id") != key or source.get("usage_source") != "antigravity-cli"
+                or not valid_source(source)):
+            return result
     fields, account = plan_fields(plan), plan.get("account_sha256")
     if (not fields or not isinstance(account, str) or not re.fullmatch("[0-9a-f]{64}", account)
             or _day(fields["plan_checked_on"]) > now.astimezone(timezone(timedelta(hours=8))).date()):
         return result
-    selector = hashlib.sha256(f"{TYPE}:{account}".encode()).hexdigest()
+    selector = hashlib.sha256(f"{key}:{account}".encode()).hexdigest()
     result.update(fields, selector=selector, status="pending")
-    if prior.get("type") == TYPE and prior.get("selector") == selector:
+    same = (prior.get("type") == TYPE and prior.get("id") == key and prior.get("selector") == selector
+            and prior.get("usage_source") == result.get("usage_source"))
+    if same and not (isolated and collect):
         try:
-            result.update(_read_cache(prior, now))
+            cached = _read_cache(prior, now)
+            if isolated and (cached["status"] != "ok" or any(
+                    row["reset_at"] and _time(row["reset_at"]) <= now
+                    for row in cached.get("windows", {}).values())):
+                cached.update(status="overdue" if cached["status"] == "ok" else cached["status"],
+                              windows={}, stale=False)
+            result.update(cached)
         except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
             result["status"] = "invalid_data"
     if not collect:
         return result
     result.update(checked_at=now.isoformat(), stale=bool(result["windows"]))
     try:
-        current = signed_in_account()
+        options = {}
+        if isolated:
+            try:
+                options["profile"] = _profile_home(key)
+            except (OSError, RuntimeError):
+                result["status"] = "auth_error"
+                return result
+        current = signed_in_account(**options)
         if current == account:
-            raw = _agy("usage", "--json")
-            current = signed_in_account()
+            raw = _agy("usage", "--json", **options)
+            current = signed_in_account(**options)
             if current == account:
                 windows = parse_usage(json.loads(raw))
+                if isolated and any(row["reset_at"] and _time(row["reset_at"]) <= now for row in windows.values()):
+                    raise ValueError("expired quota window")
                 result.update(status="ok", last_successful_at=result["checked_at"], windows=windows, stale=False)
                 return result
         result.update(status="account_mismatch" if current else "auth_error",
                       windows={}, last_successful_at=None, stale=False)
     except (OSError, subprocess.SubprocessError):
         result["status"] = "network_error"
-    except (KeyError, TypeError, ValueError, RecursionError, OverflowError):
+    except (KeyError, TypeError, ValueError, AttributeError, RecursionError, OverflowError):
         result["status"] = "invalid_data"
     return result
 

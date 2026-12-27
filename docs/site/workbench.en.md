@@ -7,7 +7,7 @@ The optional Python workbench serves the main site from snapshots. Guests can se
 Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install `ChatGlance[web]` and remove `server` from `modules`.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.11'
+python -m pip install 'ChatGlance[web,server]==0.5.12'
 chatglance --version
 chatglance --tree
 ```
@@ -94,6 +94,16 @@ Open `/account-limits#google-ai` after signing in to the main workbench. The fir
 1. Verify the same account in Google One and `~/.local/bin/agy login --status` as the service user. Check `agy usage --json`.
 2. Create an owner-only `private/google-ai/plan.json` under the runtime with `plan` (e.g. `Google AI Pro`), `plan_checked_on` (YYYY-MM-DD) and `account_sha256` (lowercase SHA-256 hex of the casefolded UTF-8 login email). Optional verified fields are `member_since`, integer `storage_tb`, `managed_by` and a two-decimal string `monthly_usd`.
 3. Add `{id: google-ai, type: google-ai, enabled: true}` to `sources` in `config/resource-subscriptions.yml` and refresh subscriptions. A different login suppresses prior usage. Page views only read snapshots. No API key or model request is needed. Disabling the source hides the row immediately.
+
+### Independent Antigravity accounts
+
+For each additional account, register a source such as `{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: antigravity-cli}`. Put the matching `id`, dated plan and account digest in `private/google-ai/google-ai-team.json`. The plan cannot specify an executable or login path.
+
+Each account uses a private CLI home at `$CHATARCH_HOME/tokens/Antigravity/<id>` under the default root `~/.chatarch`. Create an owner-only directory (0700). Authorize this account once using the installed official CLI with HOME and USERPROFILE set to that directory and `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` for that process only. Before enabling the source, verify that an empty directory does not inherit the primary account and check both sign-ins with `agy login --status`. Leave the source disabled if the installed CLI cannot isolate them.
+
+Scheduled checks verify identity before and after a single `agy usage --json` read. They never launch sign-in or switch the primary account. A missing login, mismatched identity, failed read, elapsed reset or reading older than 90 minutes hides the previous quota. Page views never invoke the CLI.
+
+### Gemini web usage for additional accounts
 
 You can give the original account a short `label`. Add each additional account with a unique entry like `{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: gemini-web}`. Store its matching `id`, plan and verification date in `private/google-ai/<id>.json`. An optional `gemini_usage` object holds a dated [Gemini web reading](https://gemini.google.com/usage) with `observed_at` and two entries, `5h` and `weekly`, each containing `used_percent` and an optional `reset_at`. Include time zones. Web observations never invoke the local CLI. Refresh preserves the observation time and drops old readings at reset.
 

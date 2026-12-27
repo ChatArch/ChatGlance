@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.5.12 - 2026-12-27
+
+- Refresh named Antigravity accounts with the official CLI in separate private homes. Check the account before and after each usage read. Never launch a sign-in during a scheduled check.
+- Keep the primary login unchanged. Suppress unverified, expired and mismatched readings on independent accounts.
+
 ## 0.5.11 - 2026-12-27
 
 - Remove automatic and policy-based reset card use. All collectors and refresh jobs are read-only for credits. Only the signed-in, explicitly confirmed force action can spend one card.

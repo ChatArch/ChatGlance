@@ -7,7 +7,7 @@
 在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 `ChatGlance[web]` 并从 `modules` 移除 `server`。
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.11'
+python -m pip install 'ChatGlance[web,server]==0.5.12'
 chatglance --version
 chatglance --tree
 ```
@@ -94,6 +94,16 @@ chatglance --tree
 1. 在运行主站的系统用户下，确认 `~/.local/bin/agy login --status` 使用目标 Google 账号，`agy usage --json` 能读取额度。在 Google One 核对同一账号的方案。
 2. 在运行目录创建仅本人可读的 `private/google-ai/plan.json`，填写 `plan`（如 `Google AI Pro`）、`plan_checked_on`（YYYY-MM-DD）和 `account_sha256`（登录邮箱经 casefold 后按 UTF-8 计算 SHA-256 的小写十六进制值）。可另填 `member_since`、`storage_tb`（整数）、`managed_by` 和 `monthly_usd`（两位小数的字符串）。仅保留已核实的字段。
 3. 在 `config/resource-subscriptions.yml` 的 `sources` 中添加 `{id: google-ai, type: google-ai, enabled: true}`。刷新订阅页数据。账号不符时停止显示旧额度。网页只读快照，无需登录 Google、提交提示或配置 API 密钥。停用来源立即隐藏该行。
+
+### 独立查询多个 Antigravity 账号
+
+为每个附加账号配置一条来源，例如 `{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: antigravity-cli}`。在 `private/google-ai/google-ai-team.json` 中填写相同的 `id`、套餐、核验日期及上述账号摘要。计划中不能指定命令或登录目录。
+
+每个账号使用独立的 CLI 主目录 `$CHATARCH_HOME/tokens/Antigravity/<id>`，默认根目录为 `~/.chatarch`。创建仅本人可访问的目录（0700），通过已安装的官方 CLI 单独完成该账号的首次授权。只为该进程设置 HOME、USERPROFILE 为此目录以及 `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`。启用前确认空目录没有继承主账号，并用 `agy login --status` 核对目标登录和默认登录。若本机 CLI 无法隔离这两个账号，请保持来源关闭。
+
+定时刷新时只运行两次身份检查和中间的一次 `agy usage --json`。不启动登录、不切换主账号。缺少授权、账号不符、查询失败、窗口已重置或读数超过 90 分钟时隐藏旧额度。查看页面不会触发 CLI。
+
+### 其他账号的 Gemini 网页用量
 
 如有多个账号，可为原账号设置短名称 `label`。其他账号逐一增加来源，例如 `{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: gemini-web}`。每行独立使用 `private/google-ai/<id>.json`。文件中需有匹配的 `id`、套餐及核验日期。可选的 `gemini_usage` 记录 [Gemini 网页用量](https://gemini.google.com/usage) 的 `observed_at` 时间和 `5h`、`weekly` 两项，每项包含已用百分数 `used_percent` 与可选重置时间 `reset_at`。时间须包含时区。网页读数不会调用本机 Antigravity。重新载入保留原核验时间，窗口重置后隐藏旧数值。
 
