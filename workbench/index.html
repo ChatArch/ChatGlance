@@ -433,7 +433,29 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#antigravity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        独立查询多个 Antigravity 账号
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#gemini" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        其他账号的 Gemini 网页用量
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gemini_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         按账号自动读取 Gemini 网页用量
@@ -779,7 +801,29 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#antigravity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        独立查询多个 Antigravity 账号
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#gemini" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        其他账号的 Gemini 网页用量
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gemini_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         按账号自动读取 Gemini 网页用量
@@ -862,7 +906,7 @@
 <p>主站可直接用 Python 提供工作台，读取现有快照，按登录状态显示页面。访客只能看到公开项目和公开书签。未启用工作台的主站与独立实例继续使用 <a href="../deployment/">Go 部署流程</a>。</p>
 <h2 id="_2">安装和启用</h2>
 <p>在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 <code>ChatGlance[web]</code> 并从 <code>modules</code> 移除 <code>server</code>。</p>
-<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.11'</span>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.12'</span>
 chatglance<span class="w"> </span>--version
 chatglance<span class="w"> </span>--tree
 </code></pre></div>
@@ -931,8 +975,13 @@ chatglance<span class="w"> </span>--tree
 <li>在运行目录创建仅本人可读的 <code>private/google-ai/plan.json</code>，填写 <code>plan</code>（如 <code>Google AI Pro</code>）、<code>plan_checked_on</code>（YYYY-MM-DD）和 <code>account_sha256</code>（登录邮箱经 casefold 后按 UTF-8 计算 SHA-256 的小写十六进制值）。可另填 <code>member_since</code>、<code>storage_tb</code>（整数）、<code>managed_by</code> 和 <code>monthly_usd</code>（两位小数的字符串）。仅保留已核实的字段。</li>
 <li>在 <code>config/resource-subscriptions.yml</code> 的 <code>sources</code> 中添加 <code>{id: google-ai, type: google-ai, enabled: true}</code>。刷新订阅页数据。账号不符时停止显示旧额度。网页只读快照，无需登录 Google、提交提示或配置 API 密钥。停用来源立即隐藏该行。</li>
 </ol>
+<h3 id="antigravity">独立查询多个 Antigravity 账号</h3>
+<p>为每个附加账号配置一条来源，例如 <code>{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: antigravity-cli}</code>。在 <code>private/google-ai/google-ai-team.json</code> 中填写相同的 <code>id</code>、套餐、核验日期及上述账号摘要。计划中不能指定命令或登录目录。</p>
+<p>每个账号使用独立的 CLI 主目录 <code>$CHATARCH_HOME/tokens/Antigravity/&lt;id&gt;</code>，默认根目录为 <code>~/.chatarch</code>。创建仅本人可访问的目录（0700），通过已安装的官方 CLI 单独完成该账号的首次授权。只为该进程设置 HOME、USERPROFILE 为此目录以及 <code>AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1</code>。启用前确认空目录没有继承主账号，并用 <code>agy login --status</code> 核对目标登录和默认登录。若本机 CLI 无法隔离这两个账号，请保持来源关闭。</p>
+<p>定时刷新时只运行两次身份检查和中间的一次 <code>agy usage --json</code>。不启动登录、不切换主账号。缺少授权、账号不符、查询失败、窗口已重置或读数超过 90 分钟时隐藏旧额度。查看页面不会触发 CLI。</p>
+<h3 id="gemini">其他账号的 Gemini 网页用量</h3>
 <p>如有多个账号，可为原账号设置短名称 <code>label</code>。其他账号逐一增加来源，例如 <code>{id: google-ai-team, type: google-ai, enabled: true, label: Team, usage_source: gemini-web}</code>。每行独立使用 <code>private/google-ai/&lt;id&gt;.json</code>。文件中需有匹配的 <code>id</code>、套餐及核验日期。可选的 <code>gemini_usage</code> 记录 <a href="https://gemini.google.com/usage">Gemini 网页用量</a> 的 <code>observed_at</code> 时间和 <code>5h</code>、<code>weekly</code> 两项，每项包含已用百分数 <code>used_percent</code> 与可选重置时间 <code>reset_at</code>。时间须包含时区。网页读数不会调用本机 Antigravity。重新载入保留原核验时间，窗口重置后隐藏旧数值。</p>
-<h3 id="gemini">按账号自动读取 Gemini 网页用量</h3>
+<h3 id="gemini_1">按账号自动读取 Gemini 网页用量</h3>
 <p>保留上面的 <code>gemini-web</code> 来源配置。在对应账号的 <code>private/google-ai/&lt;id&gt;.json</code> 套餐文件里添加 <code>"auto_update": true</code> 和 <code>"account_sha256"</code>。摘要为登录邮箱去掉首尾空白、转小写后按 UTF-8 计算的 64 位小写十六进制 SHA-256。用独立浏览器资料登录目标账号，将配对的采集器设为每 30 分钟检查一次。</p>
 <p>采集器在同一私有目录原子写入 <code>&lt;id&gt;.browser.json</code>。仅允许以下字段。</p>
 <ul>
