@@ -152,7 +152,8 @@ def google_snapshot(source: dict, private_root: Path | None, prior: dict, now: d
     plan = {}
     browser = None
     web = source.get("usage_source") == "gemini-web"
-    filename = google_ai.row_id(source) + ".json" if web else "plan.json"
+    isolated = source.get("usage_source") == "antigravity-cli"
+    filename = google_ai.row_id(source) + ".json" if web or isolated else "plan.json"
     if private_root is not None:
         folder = private_root / google_ai.TYPE
         try:
@@ -167,6 +168,8 @@ def google_snapshot(source: dict, private_root: Path | None, prior: dict, now: d
             browser = {}
     if web:
         return google_ai.web_observation(source, plan, now, browser=browser)
+    if isolated:
+        return google_ai.observation(plan, prior, now, collect=collect, source=source)
     row = google_ai.observation(plan, prior, now, collect=collect)
     if google_ai.label(source):
         row["label"] = google_ai.label(source)

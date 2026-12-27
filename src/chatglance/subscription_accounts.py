@@ -145,6 +145,7 @@ def _google_account(source: dict) -> str:
     alias = google_ai.label(source)
     web = source.get("usage_source") == "gemini-web"
     automatic = web and source.get("auto_update") is True
+    isolated = source.get("usage_source") == "antigravity-cli"
     provider = "Gemini 网页" if web else "Antigravity"
     plan = google_ai.plan_fields(source)
     title = html_text(plan.get("plan"), "Google AI")
@@ -188,7 +189,7 @@ def _google_account(source: dict) -> str:
         "ok": "部分额度未知" if missing else "",
         "pending": "等待网页核验" if web and not automatic else "等待首次采集",
         "account_mismatch": f"请核对 {provider} 登录账号",
-        "auth_error": f"请重新登录 {provider}",
+        "auth_error": "此账号的独立授权不可用" if isolated else f"请重新登录 {provider}",
         "network_error": "额度查询失败",
         "overdue": "额度读数过期",
     }.get(status, "无法核验额度")
@@ -216,7 +217,7 @@ def _google_account(source: dict) -> str:
         usage = ('<a href="https://gemini.google.com/usage" target="_blank" rel="noopener noreferrer">'
                  'Gemini 网页用量 ↗</a> · 请用对应账号查看')
     else:
-        origin = "Antigravity · Gemini"
+        origin = "Antigravity · Gemini · 独立账号" if isolated else "Antigravity · Gemini"
         observation = f"上次成功 {success:%m-%d %H:%M}" if success else "暂无成功时间"
         usage = "Antigravity 额度"
     secondary = ""
