@@ -906,7 +906,7 @@
 <p>The optional Python workbench serves the main site from snapshots. Guests can see public projects and bookmarks only. Main sites with the workbench disabled and named instances keep the <a href="../deployment/">Go deployment</a>.</p>
 <h2 id="install-and-enable">Install and enable</h2>
 <p>Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install <code>ChatGlance[web]</code> and remove <code>server</code> from <code>modules</code>.</p>
-<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.12'</span>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.13'</span>
 chatglance<span class="w"> </span>--version
 chatglance<span class="w"> </span>--tree
 </code></pre></div>
@@ -954,6 +954,7 @@ chatglance<span class="w"> </span>--tree
 <h2 id="subscription-details">Subscription details</h2>
 <p>Sign in and open <code>/account-limits</code>. The overview groups configured sources by developer grants, Codex accounts, model limits and network traffic. Select a category to focus on it and copy the URL to return to it later.</p>
 <ul>
+<li>The signed-in dashboard and subscriptions view list failed or stale accounts, grants, model quotas and traffic sources with the last successful check. Retained balances are historical. With ChatBrowser 0.2.8, an explicit empty OpenAI grants list for the verified project shows $0.00 and no grant records. This excludes paid credits.</li>
 <li>Expand a grant to see its dates, breakdown and provider links. Existing links such as <code>#gemini-ultra-credit</code> open the grant and show its application status.</li>
 <li>Compare usage, reset times in Beijing and reset cards across accounts. Filter to accounts needing attention or expand one to inspect its latest observation, errors and reset settings.</li>
 <li>Model limits show three models by default. Search includes collapsed rows. Clear the search to restore the previous disclosure state. The traffic section shows each provider and package separately.</li>
