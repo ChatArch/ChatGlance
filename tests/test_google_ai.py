@@ -113,7 +113,11 @@ def test_config_and_workbench_boundaries(tmp_path, monkeypatch):
     monkeypatch.setattr(google_ai, "_agy", lambda *_: pytest.fail("unexpected CLI call"))
     html = content(tmp_path, "account-limits", authenticated=True)
     assert "Google AI Pro" in html and "20.0%" in html
-    assert summary(tmp_path, ["account-limits"], True)["account-limits"] == {
+    result = summary(tmp_path, ["account-limits"], True)["account-limits"]
+    health = result.pop("health")
+    assert health["total"] == 2
+    assert any(item["label"] == "Codex 账号 1" and "额度未知" in item["reason"] for item in health["issues"])
+    assert result == {
         "resources": ["Google AI Pro"], "total": 2, "ok": 2, "stamp": None}
     assert not summary(tmp_path, ["account-limits"], False)
     with pytest.raises(PermissionError):

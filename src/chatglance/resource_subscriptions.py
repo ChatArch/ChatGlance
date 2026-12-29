@@ -267,7 +267,14 @@ def ultra_snapshot(private_root: Path | None, *, now: datetime) -> dict:
     return result
 
 
-def _validate_balance(row: dict, today: date) -> dict:
+def _validate_balance(row: dict, today: date, *, openai: bool = False) -> dict:
+    # A verified empty list is a dated observation, not a grant with invented terms.
+    if (openai and isinstance(row, dict) and set(row) == {"observed_on", "no_grants"}
+            and row["no_grants"] is True and isinstance(row["observed_on"], str)):
+        day = date.fromisoformat(row["observed_on"])
+        if day > today or day.isoformat() != row["observed_on"]:
+            raise ValueError("invalid empty grant observation")
+        return {"observed_on": day, "no_grants": True}
     if not isinstance(row, dict) or set(row) != _CREDIT_KEYS:
         raise ValueError("unexpected credit fields")
     fields = credit_fields(row)
@@ -286,7 +293,7 @@ def _timestamp(value: str, now: datetime) -> datetime:
     return timestamp
 
 
-def _browser_credit(raw: dict, now: datetime) -> dict:
+def _browser_credit(raw: dict, now: datetime, *, openai: bool = False) -> dict:
     """Project fixed fields only. Never publish arbitrary native-host messages or full history."""
     if (set(raw) != _BROWSER_KEYS or type(raw["schema"]) is not int or raw["schema"] != 1
             or not isinstance(raw["status"], str)
@@ -306,14 +313,18 @@ def _browser_credit(raw: dict, now: datetime) -> dict:
     if success > attempt:
         raise ValueError("inconsistent browser timestamp")
     today = success.astimezone(_BEIJING).date()
-    latest = _validate_balance(raw["balance"], today)
-    rows = [_validate_balance(row, today) for row in history]
+    latest = _validate_balance(raw["balance"], today, openai=openai)
+    if latest.get("no_grants") and latest["observed_on"] != today:
+        raise ValueError("stale empty grant list")
+    rows = [_validate_balance(row, today, openai=openai) for row in history]
     if (not rows or rows[-1] != latest or
             any(a["observed_on"] >= b["observed_on"] for a, b in zip(rows, rows[1:]))):
         raise ValueError("inconsistent credit history")
     # Stop at a renewal, upward adjustment or different total. A calendar
     # interval is useful even with gaps, but never infer a daily rate.
     for earlier, later in reversed(list(zip(rows, rows[1:]))):
+        if earlier.get("no_grants") or later.get("no_grants"):
+            break
         if (earlier["expires_on"] != latest["expires_on"] or earlier["total_usd"] != latest["total_usd"]
                 or earlier["remaining_usd"] < later["remaining_usd"]
                 or (latest["observed_on"] - earlier["observed_on"]).days > 7):
@@ -348,8 +359,8 @@ def credit_snapshot(source: dict, private_dir: Path | None, now: str, prior: dic
     if cached or state.is_symlink() or state.exists():
         result["browser"] = True
         try:
-            result.update(_browser_credit(_private_json(state, 64 * 1024), checked))
-            if "remaining_usd" in result:
+            result.update(_browser_credit(_private_json(state, 64 * 1024), checked, openai=kind == OPENAI_TYPE))
+            if "remaining_usd" in result or result.get("no_grants"):
                 return result
         except (OSError, ValueError, RecursionError, OverflowError):
             # If the sidecar is missing or corrupt, revalidate the same
@@ -357,8 +368,12 @@ def credit_snapshot(source: dict, private_dir: Path | None, now: str, prior: dic
             if cached and prior.get("last_successful_at"):
                 try:
                     success = _timestamp(prior["last_successful_at"], checked)
-                    balance = {key: prior.get(key) for key in _CREDIT_KEYS}
-                    _validate_balance(balance, success.astimezone(_BEIJING).date())
+                    keys = _CREDIT_KEYS
+                    if kind == OPENAI_TYPE and prior.get("no_grants") is True and not (
+                            {"total_usd", "remaining_usd", "expires_on"} & prior.keys()):
+                        keys = {"observed_on", "no_grants"}
+                    balance = {key: prior.get(key) for key in keys}
+                    _validate_balance(balance, success.astimezone(_BEIJING).date(), openai=kind == OPENAI_TYPE)
                     return {**result, **balance, "last_successful_at": success.isoformat().replace("+00:00", "Z")}
                 except (ValueError, OverflowError):
                     pass

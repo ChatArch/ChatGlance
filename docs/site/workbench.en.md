@@ -7,7 +7,7 @@ The optional Python workbench serves the main site from snapshots. Guests can se
 Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install `ChatGlance[web]` and remove `server` from `modules`.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.12'
+python -m pip install 'ChatGlance[web,server]==0.5.13'
 chatglance --version
 chatglance --tree
 ```
@@ -70,6 +70,7 @@ Enable `azure-student-credit` or `openai-api-credit` under `sources` in the main
 
 Sign in and open `/account-limits`. The overview groups configured sources by developer grants, Codex accounts, model limits and network traffic. Select a category to focus on it and copy the URL to return to it later.
 
+- The signed-in dashboard and subscriptions view list failed or stale accounts, grants, model quotas and traffic sources with the last successful check. Retained balances are historical. With ChatBrowser 0.2.8, an explicit empty OpenAI grants list for the verified project shows $0.00 and no grant records. This excludes paid credits.
 - Expand a grant to see its dates, breakdown and provider links. Existing links such as `#gemini-ultra-credit` open the grant and show its application status.
 - Compare usage, reset times in Beijing and reset cards across accounts. Filter to accounts needing attention or expand one to inspect its latest observation, errors and reset settings.
 - Model limits show three models by default. Search includes collapsed rows. Clear the search to restore the previous disclosure state. The traffic section shows each provider and package separately.
