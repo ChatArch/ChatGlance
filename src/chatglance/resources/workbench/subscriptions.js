@@ -101,7 +101,7 @@
     toolbar.querySelector('nav').replaceWith(next.querySelector('nav'));
     toolbar.querySelector('.work-refresh > span').replaceWith(next.querySelector('.work-refresh > span'));
     for (const child of [...dashboard.children]) if (child !== toolbar && child !== status) child.remove();
-    dashboard.append(...next.querySelectorAll(':scope > :is([data-sub-section],.sub-empty,#sub-refresh-scope)'));
+    dashboard.append(...next.querySelectorAll(':scope > :is(.sub-health,[data-sub-section],.sub-empty,#sub-refresh-scope)'));
     const search = dashboard.querySelector('[data-sub-model]');
     if (search && query) search.value = query;
     bindFilters();

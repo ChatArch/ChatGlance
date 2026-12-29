@@ -11,6 +11,7 @@ from .account_limits import (
 from .gemini_view import render_gemini, render_ultra
 from .resource_subscriptions import AZURE_TYPE, OPENAI_TYPE, SOURCE_TYPE, SOURCE_URL
 from .subscription_accounts import render_accounts
+from .subscription_health import subscription_health
 from .subscription_refresh import local_time, timings
 from .xmrth_view import render_xmrth
 
@@ -105,6 +106,21 @@ def _google_help(accounts: list[dict]) -> str:
     return f'<p><strong>Google AI</strong> {"".join(notes)}</p>'
 
 
+def _notice(data: dict, now: datetime) -> str:
+    health = subscription_health(data, now=now, detail=True)
+    issues = health["issues"]
+    if not issues:
+        return ""
+    lines = "".join(
+        f'<li><a href="#{issue["anchor"]}">{html_text(issue["label"])}</a>'
+        f'<span>{html_text(issue["reason"])}</span><small>{issue["timing"]}</small></li>'
+        for issue in issues
+    )
+    return (f'<aside class="sub-health" aria-label="订阅异常" role="status">'
+            f'<strong>{health["total"]} 项订阅中有 {len(issues)} 项需检查</strong>'
+            f'<ul>{lines}</ul></aside>')
+
+
 def render_dashboard(data: dict) -> str:
     normalized = normalize_account_limits_data(data)
     resources = {r["type"]: r for r in normalized["resources"] if isinstance(r.get("type"), str)}
@@ -163,6 +179,7 @@ def render_dashboard(data: dict) -> str:
     </div>
   </div>
   <p id="sub-live-status" class="sub-warning" role="status" hidden></p>
+  {_notice(normalized, now)}
   <div id="sub-refresh-scope" popover aria-labelledby="sub-refresh-title">
     <header><h3 id="sub-refresh-title">刷新范围</h3>
       <button type="button" aria-label="关闭刷新说明" popovertarget="sub-refresh-scope" popovertargetaction="hide">×</button>

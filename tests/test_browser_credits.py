@@ -209,3 +209,45 @@ def test_workbench_rereads_credit_files_but_not_disabled_sources(tmp_path):
     assert "Azure for Students" not in page()
     with pytest.raises(PermissionError):
         content(tmp_path, "account-limits", authenticated=False)
+
+
+def test_verified_empty_openai_grants_are_not_spend_or_missing_data(tmp_path):
+    from chatglance.account_limits import _render_credit
+    empty = {"no_grants": True, "observed_on": "2026-03-22"}
+    path = write(tmp_path, PRO, state(balance=empty, history=[EARLIER, BALANCE, empty]))
+    row = collect(tmp_path, PRO)
+    assert row["status"] == "ok" and row["no_grants"] is True
+    assert not ({"comparison", "remaining_usd", "expires_on", "total_usd"} & row.keys())
+    for compact in (True, False):
+        html = _render_credit(row, today=datetime(2026, 3, 22).date(), compact=compact)
+        assert "$0.00" in html and "暂无赠金记录" in html
+        assert "已用尽" not in html and "已用 $" not in html and "已到期" not in html
+    stale = collect(tmp_path, PRO, now="2026-03-24T12:00:00Z")
+    assert stale["status"] == "overdue"
+    path.unlink()
+    fallback = collect(tmp_path, PRO, [row])
+    assert fallback["status"] == "invalid_data" and fallback["no_grants"]
+    assert "$0.00" not in render(fallback)
+    write(tmp_path, PRO, state(balance=BALANCE, history=[{**empty, "observed_on": "2026-03-19"}, BALANCE]))
+    renewed = collect(tmp_path, PRO)
+    assert renewed["status"] == "ok" and "comparison" not in renewed
+
+
+@pytest.mark.parametrize("source, marker", [
+    (AZURE, {"no_grants": True}), (PRO, {"no_grants": 1}),
+    (PRO, {"no_grants": True, "remaining_usd": "0"}),
+    (PRO, {"no_grants": True, "observed_on": "2027-04-12"}),
+])
+def test_empty_grants_reject_unverified_or_conflicting_data(tmp_path, source, marker):
+    row = {"observed_on": "2026-03-22", **marker}
+    write(tmp_path, source, state(balance=row, history=[row]))
+    assert collect(tmp_path, source)["status"] == "invalid_data"
+
+
+def test_grant_failure_and_history_visible_even_when_expired(tmp_path):
+    from chatglance.account_limits import _render_credit
+    write(tmp_path, PRO, state(status="auth_required"))
+    row = collect(tmp_path, PRO)
+    html = _render_credit(row, today=datetime(2027, 4, 2).date(), compact=True)
+    top = html.split("<details>")[0]
+    assert "登录已失效" in top and "历史值" in top and "到期前余额" in top

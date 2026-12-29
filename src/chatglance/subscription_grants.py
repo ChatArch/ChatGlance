@@ -53,7 +53,7 @@ def grant_card(*, anchor: str, title: str, state: str, badge: str, amount: str, 
 
 
 def balance_card(*, anchor: str, title: str, state: str, credit: dict | None, today: date, resource: dict,
-                 message: str, details_html: str, links: tuple) -> str:
+                 message: str, details_html: str, links: tuple, empty: bool = False) -> str:
     badge = {
         "manual": "人工核对", "ok": "已同步", "pending": "待同步", "auth_required": "登录已失效",
         "account_mismatch": "账号不符", "invalid_data": "无法核验", "timeout": "采集超时",
@@ -86,6 +86,9 @@ def balance_card(*, anchor: str, title: str, state: str, credit: dict | None, to
                 "invalid_data": "无法核验余额数据。",
             }.get(state, "")
             details_html += f'<p class="credit-warning" role="status">{warning}{retained}{browser_action(state)}</p>'
+    if empty and state == "ok":
+        value = "$0.00"
+        details_html += "<p>该组织没有赠金记录。这里不包含付费余额。</p>"
     if credit:
         left, total = credit["remaining_usd"], credit["total_usd"]
         observed, expires = credit["observed_on"], credit["expires_on"]
@@ -94,7 +97,9 @@ def balance_card(*, anchor: str, title: str, state: str, credit: dict | None, to
             badge = "待核对"
             details_html += '<p class="credit-warning">供应商余额日期距今已满 7 天，请核对官方余额。</p>'
         if days < 0:
-            badge, label = "已到期", "到期前余额"
+            if state in {"ok", "manual"}:
+                badge = "已到期"
+            label = "到期前余额"
         else:
             portion = f"{left * 100 / total:.2f}".rstrip("0").rstrip(".")
             label = f"剩余 {portion}%" if left else "已用尽"
@@ -102,6 +107,8 @@ def balance_card(*, anchor: str, title: str, state: str, credit: dict | None, to
                 f'<div class="limit-progress" role="meter" aria-label="剩余赠金" aria-valuenow="{portion}" '
                 f'aria-valuemin="0" aria-valuemax="100"><span style="width:{portion}%"></span></div>'
             )
+        if state not in {"ok", "manual"} or badge == "待核对":
+            label = "历史值 · " + label
         value = f"${left:,.2f}"
         countdown = f"还剩 {days} 天" if days > 0 else "今天到期" if days == 0 else "已到期"
         caption = f"{expires} 到期 · {countdown}" if days >= 0 else f"{expires} 已到期"

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.5.13 - 2026-12-29
+
+- Surface failed and stale sources across all subscription sections on the private dashboard and detail page. Mark retained balances as historical.
+- Recognize explicit, project-verified empty OpenAI grant lists from ChatBrowser 0.2.8. Keep missing, malformed and mismatched observations separate from zero.
+
 ## 0.5.12 - 2026-12-27
 
 - Refresh named Antigravity accounts with the official CLI in separate private homes. Check the account before and after each usage read. Never launch a sign-in during a scheduled check.

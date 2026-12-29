@@ -291,3 +291,29 @@
   #subscription-dashboard .sub-head { margin-bottom: 10px; }
   #subscription-dashboard h2 { font-size: 16px; }
 }
+
+/* Shared by the private home tile and the subscription detail view. */
+.sub-health, [data-sub-disconnected] {
+  --notice: light-dark(#8b460b, #ffc380);
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--notice);
+  background: color-mix(in srgb, var(--notice) 7%, var(--panel));
+  border-inline-start: 3px solid var(--notice);
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+#subscription-dashboard > .sub-health { margin-top: 16px; }
+[data-sub-disconnected] { margin-bottom: 12px; }
+.sub-health ul { list-style: none; padding: 0; margin: 6px 0 0; }
+.sub-health li { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; padding-block: 5px; }
+.sub-health li + li { border-top: 1px solid var(--line); }
+.sub-health a { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.sub-health small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#subscription-dashboard .sub-health small { margin-inline-start: auto; }
+.tile .sub-health small { flex-basis: 100%; }
+@media (max-width: 680px) {
+  #subscription-dashboard .sub-health small { flex-basis: 100%; }
+}

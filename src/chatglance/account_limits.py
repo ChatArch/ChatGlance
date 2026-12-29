@@ -698,7 +698,15 @@ def _render_credit(resource: dict[str, Any], *, today: date, compact: bool = Fal
         credit = None
     browser = pro or resource.get("browser") is True
     state = text_value(resource.get("status")) if browser else "manual"
-    if browser and (state not in (*_CREDIT_WARNINGS, "ok", "pending") or (state == "ok" and not credit)):
+    empty = False
+    if pro and resource.get("no_grants") is True and not ({"total_usd", "remaining_usd", "expires_on"} & resource.keys()):
+        from .subscription_refresh import local_time
+
+        success_at = local_time(resource.get("last_successful_at"))
+        observed = resource.get("observed_on")
+        empty = bool(success_at and isinstance(observed, str) and len(observed) == 10
+                     and observed == success_at.date().isoformat() and success_at.date() <= today)
+    if browser and (state not in (*_CREDIT_WARNINGS, "ok", "pending") or (state == "ok" and not (credit or empty))):
         state = "invalid_data"
     status = ""
     if browser and not compact:
@@ -716,14 +724,18 @@ def _render_credit(resource: dict[str, Any], *, today: date, compact: bool = Fal
             retained = (" 显示上次成功值。" if success else " 显示人工核对值。") if credit else ""
             status += f'<p class="credit-warning" role="status">{_CREDIT_WARNINGS[state]}{retained}</p>'
     message = "当前余额未知" if pro else "暂无有效余额快照"
+    if empty:
+        message = "暂无赠金记录" if state == "ok" else "上次核对时无赠金记录"
     if compact:
         from .subscription_grants import balance_card
 
         change = _credit_change(credit, resource.get("comparison")) if credit else ""
         return balance_card(anchor=anchor, title=title, state=state, credit=credit, today=today,
-                            message=message, details_html=plan + change, resource=resource,
+                            message=message, details_html=plan + change, resource=resource, empty=empty,
                             links=((balance_url, "官方余额"), (usage_url, "费用明细")))
-    if credit:
+    if empty and state == "ok":
+        summary = '<p class="limit-status-line">$0.00 · 暂无赠金记录</p>'
+    elif credit:
         summary = _credit_summary(credit, today, browser=browser, comparison=resource.get("comparison"))
     else:
         summary = f'<p class="limit-status-line">{message}</p>'

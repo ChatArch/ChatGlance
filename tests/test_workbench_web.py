@@ -378,3 +378,18 @@ def test_workbench_removes_calendar_assets_and_editor_choice(client):
         assert response.status_code == 200
         assert "calendar" not in response.text and "重置日历" not in response.text
     assert client.get("/workbench-assets/calendar.js").status_code == 404
+
+
+def test_subscription_summary_requires_login_and_reads_only_current_snapshot(client, root):
+    path = "/api/workbench/subscriptions"
+    assert client.get(path).status_code == 401
+    login(client)
+    response = client.get(path)
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    assert response.json() == payload(client.get("/"))["summary"]["account-limits"]
+    assert "PrivateProfile" not in response.text
+    assert response.json()["health"]["total"] == 1
+    (root / "data/account-limits.json").write_text('{"codex": [], "resources": []}')
+    assert client.get(path).json()["health"] == {"ok": 0, "total": 0, "issues": []}
+    (root / "data/account-limits.json").write_text("{")
+    assert client.get(path).status_code == 503
