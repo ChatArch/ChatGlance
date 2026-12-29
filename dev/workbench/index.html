@@ -906,7 +906,7 @@
 <p>主站可直接用 Python 提供工作台，读取现有快照，按登录状态显示页面。访客只能看到公开项目和公开书签。未启用工作台的主站与独立实例继续使用 <a href="../deployment/">Go 部署流程</a>。</p>
 <h2 id="_2">安装和启用</h2>
 <p>在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 <code>ChatGlance[web]</code> 并从 <code>modules</code> 移除 <code>server</code>。</p>
-<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.12'</span>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'ChatGlance[web,server]==0.5.13'</span>
 chatglance<span class="w"> </span>--version
 chatglance<span class="w"> </span>--tree
 </code></pre></div>
@@ -954,6 +954,7 @@ chatglance<span class="w"> </span>--tree
 <h2 id="_6">订阅详情</h2>
 <p>在主站登录后访问 <code>/account-limits</code>。默认按开发者赠金、Codex 账号、模型限额和网络流量分区，只显示已配置且有数据或同步状态的来源。点击分类可以单独查看，复制地址可保留当前分类。</p>
 <ul>
+<li>登录后的个人首页和订阅页会列出刷新异常、原因和最近成功时间。统计包括账号、开发者赠金、模型限额和流量。带有「历史值」的金额不能当作当前余额。ChatBrowser 0.2.8 起，项目核对通过且官方明确显示没有赠金记录时，OpenAI 赠金卡显示 $0.00 和「暂无赠金记录」。付费余额另计。</li>
 <li>赠金卡显示剩余金额或每月权益面额。展开卡片查看日期、明细和官方链接。原有的 <code>#gemini-ultra-credit</code> 链接会自动展开应用状态。</li>
 <li>账号按行对齐已用比例、北京时间的重置时刻和重置卡数量。有异常时可以只看异常。展开账号可查看最近一次成功记录、错误原因和手动强制用卡入口。</li>
 <li>模型限额默认显示三个模型。搜索框会匹配所有免费模型，清空后恢复原来的折叠状态。网络流量按服务分列，单独展示各个包的用量和有效期。</li>
