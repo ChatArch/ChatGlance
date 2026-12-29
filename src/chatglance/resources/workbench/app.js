@@ -61,13 +61,22 @@
   function stamp(val,brief=false) {
     const t = new Date(val);
     if (!val||!Number.isFinite(+t)) return '暂无时间';
-    const mins=Math.floor((now-t)/60000);
+    const mins=Math.floor((Date.now()-t)/60000);
     if(!brief&&mins>=0&&mins<60) return mins?mins+' 分钟前':'刚刚';
     return t.toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'})+(brief?'':' '+t.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}));
   }
   const cards=$('#work-content');
   const meter = n => Number.isFinite(n)?'<span class="meter"><i style="--p:'+Math.min(100,Math.round(n))+'%" class="'+(n>85?'warn':'')+'"></i>'+Math.round(n)+'%</span>':'<span>—</span>';
   const items = rows => '<div class="shortcut">'+rows.map((r,i)=>outside(r.url,'<span class="badge b'+(i%4)+'">'+esc((r.title||r.name).slice(0,1).toUpperCase())+'</span><span>'+esc(r.title||r.name)+'</span>'+icon('link'))).join('')+'</div>';
+  function subscriptions(data) {
+    if (!data) return '<p>订阅快照暂不可用</p>';
+    const {ok,total,issues}=data.health;
+    const stat='<div class="stat"><strong>'+ok+'<small> / '+total+'</small></strong> 项订阅正常</div>';
+    if (!issues.length) return stat+'<p>'+data.resources.map(esc).join(' · ')+'</p>';
+    return stat+'<div class="sub-health"><strong>'+issues.length+' 项需检查</strong><ul>'+
+      issues.map(item=>'<li><a href="/account-limits#'+esc(item.anchor)+'">'+esc(item.label)+'</a>'+
+        '<span>'+esc(item.reason)+'</span><small>'+esc(item.timing)+'</small></li>').join('')+'</ul></div>';
+  }
   function widget(w) {
     const k=w.kind, data=summary[k], linked=modules.includes(k);
     let name = w.title||({server:'服务器概览',projects:'最近更新',bookmarks:signedIn?'常用链接':'快速访问'}[k]||titles[k]);
@@ -75,6 +84,7 @@
     if (k==='bookmarks') body=items(bookmarks);
     else if (k==='note') body='<div class="memo">'+esc(w.text)+'</div>';
     else if (k==='link') body=outside(w.url,esc(w.url)+' '+icon('link'));
+    else if (k==='account-limits') body='<div data-sub-summary aria-live="polite">'+subscriptions(data)+'</div>';
     else if (!data) body='<p>快照暂不可用</p>';
     else if (k==='server') {
       body='<div class="stat"><strong>'+data.online+'<small> / '+data.total+'</small></strong> 台在线<a href="/server/tasks">服务任务 '+icon('arrow')+'</a></div>'+
@@ -83,7 +93,6 @@
     } else if (k==='projects') body='<div class="stat"><strong>'+data.total+'</strong> '+(signedIn?'个仓库':'个公开仓库')+'<small>'+data.prs+' 个开放 PR</small></div>'+
       '<div class="recent">'+data.rows.map(r=>outside(r.url,icon('projects')+'<span>'+esc(r.name)+'</span><time>'+stamp(r.date,true)+'</time>')).join('')+'</div>';
     else if (k==='sites') body='<div class="stat"><strong>'+data.total+'</strong> 个站点<small>'+data.healthy+' 个健康</small></div>'+items(data.rows);
-    else if (k==='account-limits') body='<div class="stat"><strong>'+data.ok+'<small> / '+data.total+'</small></strong> 个订阅账号状态正常</div><p>'+data.resources.map(esc).join(' · ')+'</p>';
     return '<article class="tile '+(w.wide?'wide':'')+'"><div class="tile-head">'+icon(k)+
       (linked?'<a href="'+url(k)+'">'+esc(name)+icon('arrow')+'</a>':'<strong>'+esc(name)+'</strong>')+
       (data?.stamp?'<time title="'+esc(data.stamp)+'">'+stamp(data.stamp)+'</time>':'')+'</div>'+body+'</article>';
@@ -103,6 +112,45 @@
   } else if (key==='settings') {
     cards.className='board';
     cards.innerHTML=settings();
+  }
+  const subscriptionTiles = cards.querySelectorAll('[data-sub-summary]');
+  if (signedIn && subscriptionTiles.length && /^https?:$/.test(location.protocol)) {
+    let busy=false;
+    async function updateSubscriptions() {
+      if (busy || document.hidden) return;
+      busy=true;
+      try {
+        const response=await fetch('/api/workbench/subscriptions',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+        if (response.status===401 || response.status===403) {
+          location.reload();
+          return;
+        }
+        if (!response.ok) throw Error('snapshot unavailable');
+        const data=await response.json();
+        const changed=JSON.stringify(data)!==JSON.stringify(summary['account-limits']);
+        const html=subscriptions(data);
+        for (const tile of subscriptionTiles) {
+          if (changed || tile.querySelector('[data-sub-disconnected]')) {
+            tile.innerHTML=html;
+          }
+          const time=tile.parentElement.querySelector('.tile-head time');
+          if (time && data.stamp) {
+            time.title=data.stamp;
+            time.textContent=stamp(data.stamp);
+          }
+        }
+        summary['account-limits']=data;
+      } catch {
+        for (const tile of subscriptionTiles) {
+          if (!tile.querySelector('[data-sub-disconnected]')) {
+            tile.insertAdjacentHTML('afterbegin','<strong data-sub-disconnected>订阅更新失败，以下为上次读取的内容。</strong>');
+          }
+        }
+      } finally { busy=false; }
+    }
+    setInterval(updateSubscriptions,60000);
+    document.addEventListener('visibilitychange',updateSubscriptions);
+    window.addEventListener('pageshow',event=>{if(event.persisted) updateSubscriptions();});
   }
   function openDialog(heading,content,footer=''){
     dialog.innerHTML='<div class="popup-head"><h2>'+esc(heading)+'</h2>'+mini('close','关闭','close')+'</div>'+

@@ -81,6 +81,16 @@ def _site(home, root, config, auth, username, layouts):
         await operator(request)
         return Response(status_code=200)
 
+    @app.get("/api/workbench/subscriptions")
+    async def subscription_summary(request: Request):
+        if "account-limits" not in modules:
+            raise HTTPException(404)
+        await operator(request)
+        result = await run_in_threadpool(summary, root, ["account-limits"], True)
+        if result["account-limits"] is None:
+            raise HTTPException(503, "暂无可用快照")
+        return result["account-limits"]
+
     @app.get("/api/workbench/layout")
     async def layout(request: Request):
         user = await operator(request)

@@ -58,6 +58,7 @@ def _project(directory: Path, key: str, private: bool):
     if key == "account-limits":
         from . import gemini, google_ai, xmrth
         from .resource_subscriptions import AZURE_TYPE, OPENAI_TYPE, SOURCE_TYPE
+        from .subscription_health import subscription_health
         from .workbench_pages import subscription_snapshot
 
         labels = {SOURCE_TYPE: "阿里云公网共享流量", AZURE_TYPE: "Azure for Students",
@@ -70,6 +71,7 @@ def _project(directory: Path, key: str, private: bool):
                      if row.get("type") != google_ai.TYPE)
         rows = data["codex"] + google
         return dict(stamp=data.get("generated_at"), total=len(rows),
+                    health=subscription_health(data),
                     ok=sum(r.get("status") == "ok" for r in rows),
                     resources=[name.strip() for name in names if isinstance(name, str) and name.strip()])
     raise ValueError("Unknown module")

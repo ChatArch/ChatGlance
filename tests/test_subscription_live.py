@@ -228,3 +228,51 @@ def test_job_completion_requests_current_data_without_reloading(driver, page):
     assert find('[data-account-state="attention"] details').get_property("open")
     select("credits")
     assert "$75.00" in find("#openai-api-credit").text
+
+
+def test_banner_tracks_new_readings_without_reloading(driver, page):
+    find, _ = page
+    assert "Codex beta" in find(".sub-health").text
+    clean = subscription_dashboard.render_dashboard({"generated_at": STAMP, "resources": []})
+    clean = re.sub(r"<iframe .*?</iframe>", "", clean)
+    driver.execute_script("live.trigger('tick',200,'clean',arguments[0])", clean)
+    driver.execute_async_script("const done = arguments[0]; requestAnimationFrame(() => done(true))")
+    assert not driver.find_elements("css selector", ".sub-health")
+    trigger(driver, 200)
+    assert "Codex beta" in find(".sub-health").text
+
+
+def test_mobile_home_health_refresh_disconnection_and_recovery(driver, tmp_path):
+    import json
+    from string import Template
+
+    from chatglance.subscription_health import subscription_health
+
+    snapshot = {"stamp": STAMP, "resources": ["OpenAI API"], "health": subscription_health({
+        "resources": [{"type": OPENAI_TYPE, "status": "auth_required", "remaining_usd": "2",
+                       "last_successful_at": STAMP}]})}
+    payload = {"signedIn": True, "key": "home", "modules": ["account-limits"], "bookmarks": [],
+               "layout": {"pages": [{"id": "home", "title": "工作台", "widgets": [{"kind": "account-limits"}]}],
+                          "hidden": []}, "summary": {"account-limits": snapshot}}
+    template = Template((ASSETS / "index.html").read_text()).substitute(payload=json.dumps(payload), fragment="")
+    body = template[template.index("<body>"):template.index("</body>")]
+    css = "".join((ASSETS / name).read_text() for name in ("app.css", "subscriptions.css"))
+    script = (ASSETS / "app.js").read_text().replace("/^https?:$/.test(location.protocol)", "true")
+    path = tmp_path / "home.html"
+    path.write_text(f'<!doctype html><meta charset="utf-8"><style>{css}</style>{body}'
+                    f'<script>{MOCK}</script><script>{script}</script></body>')
+    driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride",
+                           {"width": 320, "height": 730, "mobile": False, "deviceScaleFactor": 1})
+    try:
+        driver.get(path.as_uri())
+        tile = driver.find_element("css selector", "[data-sub-summary]")
+        assert "登录已失效 · 历史值" in tile.text
+        assert driver.execute_script("return document.documentElement.scrollWidth") <= 320
+        assert trigger(driver, 503)[-1][1] == "/api/workbench/subscriptions"
+        assert "订阅更新失败" in tile.text and "历史值" in tile.text
+        snapshot["health"] = {"total": 1, "ok": 1, "issues": []}
+        driver.execute_script("live.trigger('tick',200,'ok',arguments[0])", json.dumps(snapshot))
+        driver.execute_async_script("const done = arguments[0]; requestAnimationFrame(() => done(true))")
+        assert "项订阅正常" in tile.text and "登录已失效" not in tile.text and "订阅更新失败" not in tile.text
+    finally:
+        driver.execute_cdp_cmd("Emulation.clearDeviceMetricsOverride", {})
