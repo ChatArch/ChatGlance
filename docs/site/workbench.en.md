@@ -7,7 +7,7 @@ The optional Python workbench serves the main site from snapshots. Guests can se
 Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install `ChatGlance[web]` and remove `server` from `modules`.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.13'
+python -m pip install 'ChatGlance[web,server]==0.5.14'
 chatglance --version
 chatglance --tree
 ```
@@ -87,6 +87,14 @@ The page reads the latest results every minute while visible and when you return
 - The refresh button starts server collection. Browser sources use the results already saved by ChatBrowser. Page updates and manual refreshes never redeem reset cards, apply grants or add prepaid funds.
 
 The workbench omits the reset calendar and public forecasts. Account rows retain reset times and credit details. Only an explicitly confirmed **强制用一张卡** can spend a credit.
+
+## Kling
+
+After signing in, open `/account-limits#kling` for the plan, credit balance and observation time. The [official CLI](https://www.npmjs.com/package/@klingai/cli-cn) reports `availableRemainCredits` without a daily grant breakdown. The workbench shows this balance once. Eligibility to use bonus credits may vary by channel.
+
+1. Install the official mainland CLI on the collector host with an executable at `~/.local/bin/kling` and ensure Node.js is available. Use an already authorized account. The collector runs only `kling account --quiet` without starting a login, opening a browser or generating content.
+2. Under the main runtime, create an owner-only `private/kling/account.sha256` file with the lowercase SHA-256 hex digest of `kling-cn/<userId>`. Substitute the decimal ID returned by the CLI and hash without a trailing newline. Credentials stay with the CLI.
+3. Append `- {id: kling, type: kling, enabled: true}` to `sources` in `config/resource-subscriptions.yml`. Refresh subscriptions or wait for the scheduled server refresh. Page views only read snapshots. An account mismatch hides the balance. Readings expire after 90 minutes or at midnight in Beijing.
 
 ## Google AI
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.5.14 - 2026-12-31
+
+- Show the membership tier and credit balance from the official Kling CLI in the signed-in subscription table. Include the source in regular refreshes and health reporting. The balance is displayed once, without inferring a daily grant.
+
 ## 0.5.13 - 2026-12-29
 
 - Surface failed and stale sources across all subscription sections on the private dashboard and detail page. Mark retained balances as historical.

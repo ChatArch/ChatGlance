@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 import math
 
-from . import gemini, google_ai, xmrth
+from . import gemini, google_ai, kling, xmrth
 from .account_limits import (
     BEIJING_TIMEZONE, _fmt_reset, _render_credit, _safe_number, html_text, normalize_account_limits_data,
 )
@@ -147,12 +147,13 @@ def render_dashboard(data: dict) -> str:
 
     google = list({google_ai.row_id(row): row for row in normalized["resources"]
                    if row.get("type") == google_ai.TYPE}.values())
-    count = len(normalized["codex"]) + len(google)
+    kling_account = resources.get(kling.TYPE)
+    count = len(normalized["codex"]) + len(google) + int(kling_account is not None)
     if count:
         tools = (f'<div class="sub-account-tools"><span class="sub-note">{count} 个账号</span>'
                  '<button type="button" data-sub-attention hidden aria-pressed="false">只看异常</button></div>')
-        accounts = render_accounts(normalized, allow_controls=True, google=google)
-        section("accounts", "订阅账号" if google else "Codex 账号", accounts, tools)
+        accounts = render_accounts(normalized, allow_controls=True, google=google, kling_account=kling_account, now=now)
+        section("accounts", "订阅账号" if google or kling_account else "Codex 账号", accounts, tools)
     if gemini.TYPE in resources:
         models = render_gemini(resources[gemini.TYPE], now=now, compact=True)
         tools = (f'<label class="sub-search">{_icon("search")}<input type="search" data-sub-model '
@@ -187,6 +188,7 @@ def render_dashboard(data: dict) -> str:
     <p><strong>页面自动更新</strong> 本页可见时每分钟读取最新结果，回到本页时也会更新。各项采集时间见对应卡片或账号。</p>
     <p><strong>服务端</strong> 按计划采集 Codex 额度、重置卡和网络流量。快照生成于 {full_time}（北京时间）。</p>
     {_google_help(google)}
+    {"<p><strong>可灵 AI</strong> 服务端定时或手动刷新时，通过官方 CLI 查询个人空间灵感值余额。</p>" if kling_account else ""}
     <p><strong>ChatBrowser</strong> 每天北京时间 09:00 采集已授权的赠金和免费模型限额。
       0.2.3 及以上版本还会每小时检查 AI Studio 免费限额。旧版本沿用每日计划。</p>
     <p>临时错误在首次失败后第 5 和第 30 分钟补采。自 0.2.3 起，AI Studio 跳转至地区说明页时也会补采。

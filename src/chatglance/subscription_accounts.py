@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 import hashlib
 import math
 
 from . import google_ai
 from .account_limits import (
+    BEIJING_TIMEZONE,
     _display_error,
     _parse_datetime,
     _profile_probe_status,
@@ -251,10 +253,78 @@ def _google_account(source: dict) -> str:
 </article>"""
 
 
-def render_accounts(normalized: dict, *, allow_controls: bool, google: dict | list[dict] | None = None) -> str:
+def _kling_balance(source: dict, now: datetime) -> tuple[str, str]:
+    """Share one freshness decision across the row, alert list and overview."""
+    status = text_value(source.get("status"))
+    success = local_time(source.get("last_successful_at"))
+    amount = source.get("balance")
+    valid = type(amount) in (int, float) and 0 <= amount < 10**12 and success is not None and success <= now
+    reason = {
+        "ok": "" if valid else "数据无法核验",
+        "pending": "等待首次采集",
+        "account_mismatch": "可灵账号与绑定不符",
+        "auth_error": "可灵授权失效",
+        "network_error": "网络异常",
+        "overdue": "读数过期",
+        "timeout": "采集超时",
+        "cli_unavailable": "可灵 CLI 不可用",
+    }.get(status, "数据无法核验")
+    cached = status in {"timeout", "network_error", "cli_unavailable"} and source.get("stale") is True
+    if not valid or (status not in {"ok", "overdue"} and not cached):
+        return "—", reason
+    if not reason and (source.get("stale") or now - success > timedelta(minutes=90)
+                       or success.date() != now.astimezone(BEIJING_TIMEZONE).date()):
+        reason = "读数过期"
+    if reason:
+        reason += " · 历史值"
+    number = int(amount) if int(amount) == amount else amount
+    return f"{number:,} 点", reason
+
+
+def _kling_account(source: dict, now: datetime) -> str:
+    balance, message = _kling_balance(source, now)
+    state = "attention" if message else "ok"
+    warning = f'<span class="acct-warning">{message}</span>' if message else ""
+    plan = html_text(source.get("plan"), "个人空间")
+    checked = local_time(source.get("checked_at"))
+    success = local_time(source.get("last_successful_at"))
+    observation = f"上次成功 {success:%m-%d %H:%M}" if success else "暂无成功时间"
+    activity = timings(checked, success, failed=bool(message))
+    return f"""
+<article id="kling" data-account-state="{state}" data-account-key="kling">
+  <details>
+    <summary class="acct-grid">
+      <span class="acct-identity">
+        <span class="badge b2" aria-hidden="true">K</span>
+        <span class="acct-info">
+          <span class="acct-title"><strong>可灵 AI</strong><span class="acct-plan">{plan}</span></span>
+          <span class="sub-observation">{observation}</span>{warning}
+        </span>
+      </span>
+      <span class="acct-windows"><span class="acct-window">
+        <span class="acct-balance">灵感值余额<strong>{balance}</strong></span>
+        <span class="acct-time" aria-label="不适用重置时间">—</span>
+      </span></span>
+      <span class="acct-count" aria-label="不适用重置卡">—</span>
+    </summary>
+    <div class="acct-grid acct-details">
+      <div class="acct-meta limit-muted">
+        <p class="acct-plan-info"><a href="https://klingai.com/app/membership/membership-plan"
+          target="_blank" rel="noopener noreferrer">可灵会员中心 ↗</a></p>
+        <p>可灵官方 CLI · {activity}（北京时间）</p>
+      </div>
+    </div>
+  </details>
+</article>"""
+
+
+def render_accounts(normalized: dict, *, allow_controls: bool, google: dict | list[dict] | None = None,
+                    kling_account: dict | None = None, now: datetime | None = None) -> str:
     """Render already normalized profiles, preserving their configured order."""
     path = normalized["reset_control_path"] if allow_controls else ""
     rows = "".join(_account(profile, index, path) for index, profile in enumerate(normalized["codex"]))
+    if kling_account:
+        rows = _kling_account(kling_account, now or datetime.now(BEIJING_TIMEZONE)) + rows
     if google:
         sources = [google] if isinstance(google, dict) else google
         rows = "".join(_google_account(source) for source in sources) + rows
@@ -263,7 +333,7 @@ def render_accounts(normalized: dict, *, allow_controls: bool, google: dict | li
     return f"""
 <div class="acct-table">
   <div class="acct-grid acct-head" aria-hidden="true">
-    <span>账号</span><span>已用额度</span><span>重置时间</span><span>重置卡</span>
+    <span>账号</span><span>{"额度" if kling_account else "已用额度"}</span><span>重置时间</span><span>重置卡</span>
   </div>
   {rows}
 </div>"""

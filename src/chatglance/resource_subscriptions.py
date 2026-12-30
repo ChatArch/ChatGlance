@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 import yaml
 
-from . import gemini, google_ai, xmrth
+from . import gemini, google_ai, kling, xmrth
 from .timestamps import parse_observation_time
 
 SOURCE_TYPE = "aliyun-shared-traffic"
@@ -82,6 +82,9 @@ def load_resource_config(path: Path) -> list[dict[str, Any]]:
             if (set(item) != {"id", "type", "enabled", "profile"}
                     or not isinstance(item["profile"], str) or not _PROFILE.fullmatch(item["profile"])):
                 raise ValueError("invalid shared traffic source")
+        elif item.get("type") == kling.TYPE:
+            if item["id"] != kling.TYPE or set(item) != {"id", "type", "enabled"}:
+                raise ValueError("invalid Kling subscription source")
         elif item.get("type") == google_ai.TYPE:
             if not google_ai.valid_source(item):
                 raise ValueError("invalid personal Google AI source")
@@ -623,6 +626,11 @@ def collect_resources(sources: list[dict], previous: list[dict], fetch_source: C
     output = []
     for source in sources:
         if not source["enabled"]:
+            continue
+        if source["type"] == kling.TYPE:
+            if private_dir is None:
+                raise ValueError("Kling requires private runtime storage")
+            output.append(kling.collect(private_dir, old.get(kling.TYPE, {}), now))
             continue
         if source["type"] == google_ai.TYPE:
             output.append(google_snapshot(source, private_dir, old.get(source["id"], {}),
