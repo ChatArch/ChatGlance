@@ -6,7 +6,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import gemini, google_ai, xmrth
+from . import gemini, google_ai, kling, xmrth
 from .page_modules import MODULES
 from .project_catalog import load_catalog
 from .project_identity import repository_owner
@@ -38,7 +38,7 @@ def subscription_snapshot(root: Path) -> dict:
 
     data = _accounts(root)
     existing = [r for r in data.get("resources", []) if isinstance(r, dict)]
-    configured = (xmrth.TYPE, gemini.TYPE, gemini.ULTRA_TYPE, google_ai.TYPE, *CREDIT_TYPES)
+    configured = (xmrth.TYPE, gemini.TYPE, gemini.ULTRA_TYPE, google_ai.TYPE, kling.TYPE, *CREDIT_TYPES)
     data["resources"] = [r for r in existing if r.get("type") not in configured]
     config = root / "config/resource-subscriptions.yml"
     try:
@@ -58,6 +58,8 @@ def subscription_snapshot(root: Path) -> dict:
             row = xmrth.visible(source, previous, now)
             if row:
                 data["resources"].append(row)
+        elif source["type"] == kling.TYPE:
+            data["resources"].append(kling.visible(root / "private", previous, now))
         elif source["type"] == google_ai.TYPE:
             data["resources"].append(google_snapshot(source, root / "private", previous, now))
         elif source["type"] == gemini.ULTRA_TYPE:

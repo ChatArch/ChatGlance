@@ -60,6 +60,14 @@
 }
 #subscription-dashboard .acct-time { padding-left: calc(var(--acct-gap) - 8px); white-space: nowrap; }
 #subscription-dashboard .acct-window strong { text-align: right; color: var(--ink); font-weight: 550; }
+#subscription-dashboard .acct-balance {
+  grid-column: 1 / 4;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 #subscription-dashboard .acct-bar {
   height: 6px;
   border-radius: 4px;

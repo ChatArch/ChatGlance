@@ -56,7 +56,7 @@ def _project(directory: Path, key: str, private: bool):
                     rows=[dict(name=r.get("title") or r["name"], url=safe_external_url(r.get("public_url")))
                           for r in rows[:8]])
     if key == "account-limits":
-        from . import gemini, google_ai, xmrth
+        from . import gemini, google_ai, kling, xmrth
         from .resource_subscriptions import AZURE_TYPE, OPENAI_TYPE, SOURCE_TYPE
         from .subscription_health import subscription_health
         from .workbench_pages import subscription_snapshot
@@ -66,12 +66,17 @@ def _project(directory: Path, key: str, private: bool):
                   gemini.TYPE: "Gemini API 免费额度", gemini.ULTRA_TYPE: "Gemini Ultra 开发者赠金"}
         data = subscription_snapshot(directory.parent)
         google = [row for row in data["resources"] if row.get("type") == google_ai.TYPE]
+        personal = next((row for row in reversed(data["resources"]) if row.get("type") == kling.TYPE), None)
         names = [" · ".join(filter(None, (google_ai.label(row), row.get("plan", "Google AI")))) for row in google]
+        if personal:
+            names.append("可灵 AI")
         names.extend(labels.get(row.get("type"), row.get("title")) for row in data["resources"]
-                     if row.get("type") != google_ai.TYPE)
+                     if row.get("type") not in (google_ai.TYPE, kling.TYPE))
         rows = data["codex"] + google
-        return dict(stamp=data.get("generated_at"), total=len(rows),
-                    health=subscription_health(data),
-                    ok=sum(r.get("status") == "ok" for r in rows),
+        health = subscription_health(data)
+        personal_ok = personal is not None and not any(i["anchor"] == "kling" for i in health["issues"])
+        return dict(stamp=data.get("generated_at"), total=len(rows) + int(personal is not None),
+                    health=health,
+                    ok=sum(r.get("status") == "ok" for r in rows) + int(personal_ok),
                     resources=[name.strip() for name in names if isinstance(name, str) and name.strip()])
     raise ValueError("Unknown module")

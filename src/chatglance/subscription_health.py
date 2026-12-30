@@ -5,10 +5,10 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from math import isfinite
 
-from . import gemini, google_ai, xmrth
+from . import gemini, google_ai, kling, xmrth
 from .account_limits import BEIJING_TIMEZONE, _quota_rows, _safe_number, text_value
 from .resource_subscriptions import AZURE_TYPE, OPENAI_TYPE, SOURCE_TYPE
-from .subscription_accounts import _warnings
+from .subscription_accounts import _kling_balance, _warnings
 from .subscription_refresh import local_time
 
 # Keep titles and fragment identifiers independent of provider error messages.
@@ -17,6 +17,7 @@ _RESOURCES = {
     AZURE_TYPE: ("Azure for Students", "azure-for-students"),
     gemini.ULTRA_TYPE: ("Gemini Ultra 开发者赠金", "gemini-ultra-credit"),
     gemini.TYPE: ("Gemini API 免费额度", "gemini-api-free"),
+    kling.TYPE: ("可灵 AI", "kling"),
     xmrth.TYPE: ("XMRth", "xmrth"),
     SOURCE_TYPE: ("阿里云公网共享流量", "aliyun-shared-traffic"),
 }
@@ -89,6 +90,10 @@ def subscription_health(data: dict, *, now: datetime | None = None, detail: bool
             label, anchor = _RESOURCES[key]
         checked = local_time(row.get("checked_at"))
         success = local_time(row.get("last_successful_at"))
+        if row["type"] == kling.TYPE:
+            _, reason = _kling_balance(row, now)
+            record(label, anchor, reason, checked, success)
+            continue
         reason = _resource_warning(row, now, success)
         if reason and (row.get("stale") or row.get("remaining_usd") is not None or row.get("quota")
                        or row.get("grant") or row.get("account") or row.get("records") or row.get("windows")):

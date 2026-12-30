@@ -7,7 +7,7 @@
 在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 `ChatGlance[web]` 并从 `modules` 移除 `server`。
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.13'
+python -m pip install 'ChatGlance[web,server]==0.5.14'
 chatglance --version
 chatglance --tree
 ```
@@ -87,6 +87,14 @@ chatglance --tree
 - 刷新按钮会触发服务端采集。浏览器来源只读取 ChatBrowser 已保存的结果。页面自动更新和手动刷新都不会消耗重置卡、领取赠金或充值。
 
 主站不显示重置日历，也不请求公开预测。每个账号仍显示额度重置时间和卡片。打开 **强制用卡…** 后，只有选择 **强制用一张卡** 并明确确认才会用卡。
+
+## Kling
+
+可灵 AI 在主站登录后的 `/account-limits#kling` 展示会员类型、灵感值余额和最近查询时间。该数值来自[官方 CLI](https://www.npmjs.com/package/@klingai/cli-cn) 的 `availableRemainCredits`。CLI 没有给出每日赠送明细，页面只计一次余额。赠点在不同创作渠道的使用限制以可灵为准。
+
+1. 在采集机安装官方国内版 CLI，让 `~/.local/bin/kling` 可执行并确认 Node.js 可用。使用已授权的目标账号。后台只运行 `kling account --quiet`，不会启动登录、打开浏览器或提交创作任务。
+2. 在主站运行目录下创建仅本人可读写的 `private/kling/account.sha256`，填入字符串 `kling-cn/<userId>` 的 SHA-256 小写十六进制摘要。用 CLI 返回的十进制账号 ID 替换占位符，计算时不含换行。凭据由官方 CLI 保存。
+3. 在 `config/resource-subscriptions.yml` 的 `sources` 列表追加 `- {id: kling, type: kling, enabled: true}`。手动刷新订阅数据或等待下次服务端采集。打开页面仅读快照。账号不符时隐藏余额，超过 90 分钟或北京时间跨日的旧读数标记为过期。
 
 ## Google AI
 

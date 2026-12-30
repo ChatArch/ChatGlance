@@ -23,7 +23,7 @@ ChatGlance 为个人工作台和 Glance 仪表盘采集项目、服务器、站�
 在主站的 Python 3.10 或更新环境中安装。只需工作台时选 `ChatGlance[web]`。下面的命令同时安装只读 Server 所需的 ChatServe 0.2.2 或兼容的 0.2.x 版本。
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.13'
+python -m pip install 'ChatGlance[web,server]==0.5.14'
 chatglance --version
 chatglance --tree
 ```
@@ -32,6 +32,7 @@ chatglance --tree
 
 - 项目页可按 GitHub 组织筛选。配置[仓库分类与标签](docs/site/workbench.md)后，可搜索用途、筛选标签及查看占位项目。站点状态可来自远端 Gatus。Server 共用现有服务器快照，提供只读的资源、任务和日志视图。
 - 登录后可在[订阅账号](docs/site/workbench.md#google-ai)首行查看 Google AI 个人套餐与 Antigravity 额度。其他 Google 账号可分别配置独立的 Antigravity 登录或绑定 Gemini 网页读数。仅在主站配置后启用。
+- 订阅账号表可按需显示[可灵 AI](docs/site/workbench.md#kling) 会员和灵感值余额。使用官方 CLI，随服务端一起刷新。
 - 登录后的个人首页和订阅页会列出刷新异常、原因和最近成功时间。统计包括账号、开发者赠金、模型限额和流量。带有「历史值」的金额不能当作当前余额。ChatBrowser 0.2.8 起，项目核对通过且官方明确显示没有赠金记录时，OpenAI 赠金卡显示 $0.00 和「暂无赠金记录」。付费余额另计。
 - 在订阅详情页按赠金、Codex 账号、模型限额或网络流量查看。账号可以只看异常，输入模型名可以搜索折叠的免费模型。
 - 登录后可单独查看 Gemini Ultra 开发者赠金的所属月份、到期日和应用状态。赠金卡不提供可用余额。
