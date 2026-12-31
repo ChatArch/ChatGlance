@@ -7,7 +7,7 @@ The optional Python workbench serves the main site from snapshots. Guests can se
 Install the extras in the main site's Python 3.10 or newer environment. This example includes read-only Server access. For a standalone workbench, install `ChatGlance[web]` and remove `server` from `modules`.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.15'
+python -m pip install 'ChatGlance[web,server]==0.5.16'
 chatglance --version
 chatglance --tree
 ```
