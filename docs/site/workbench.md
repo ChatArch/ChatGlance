@@ -7,7 +7,7 @@
 在主站使用的 Python 3.10 或更新环境里安装。下面的示例启用只读 Server。若只需工作台，可安装 `ChatGlance[web]` 并从 `modules` 移除 `server`。
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.15'
+python -m pip install 'ChatGlance[web,server]==0.5.16'
 chatglance --version
 chatglance --tree
 ```
