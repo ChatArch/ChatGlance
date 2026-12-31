@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.5.15 - 2026-12-31
 
 - Add a read-only Qiniu Cloud resource-pack source backed by the ChatEnv `Qiniu` profile. Display monthly totals, used amounts and remaining quota in the traffic section.
