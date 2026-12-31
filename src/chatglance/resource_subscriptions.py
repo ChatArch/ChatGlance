@@ -475,10 +475,14 @@ def normalize_qiniu_package(raw: dict[str, Any]) -> dict[str, Any]:
     if total < 0 or used < 0 or remaining < 0 or remaining > total or used > total:
         raise ValueError("invalid Qiniu resource package quantities")
     identity = hashlib.sha256(f"{item}\0{zone}\0{window}\0{unit}".encode()).hexdigest()[:24]
-    return {"id": f"qiniu-{identity}", "label": item, "total": _number(total),
-            "remaining": _number(remaining), "used": _number(used), "unit": unit,
-            "progress_percent": float(used / total * 100) if total else None,
-            "region": zone, "available_time": window}
+    result = {"id": f"qiniu-{identity}", "label": item, "total": _number(total),
+              "remaining": _number(remaining), "used": _number(used), "unit": unit,
+              "progress_percent": float(used / total * 100) if total else None,
+              "region": zone, "available_time": window}
+    if raw.get("effective_start") is not None and raw.get("effective_end") is not None:
+        result["effective_at"] = _utc_time(raw["effective_start"])
+        result["expires_at"] = _utc_time(raw["effective_end"])
+    return result
 
 
 def query_aliyun_packages(fetch_page: Callable[[int, int], dict], *, page_size: int = 300) -> list[dict]:
@@ -610,9 +614,34 @@ def fetch_qiniu_traffic(source: dict[str, Any]) -> list[dict]:
     try:
         from chatqiniu.client import QiniuApiError, QiniuClient
         from chatqiniu.config import load_settings
-        payload = QiniuClient(load_settings(source["profile"])).billing_resource_pack_month_overview()
-        if not isinstance(payload, dict) or payload.get("code") != 0 or not isinstance(payload.get("data"), list):
+        client = QiniuClient(load_settings(source["profile"]))
+        payload = client.billing_resource_pack_month_overview()
+        listing = client.billing_resource_pack_list()
+        if (not isinstance(payload, dict) or payload.get("code") != 0 or not isinstance(payload.get("data"), list)
+                or not isinstance(listing, dict) or listing.get("code") != 0 or not isinstance(listing.get("data"), list)):
             raise ResourceFetchError("invalid_data")
+        active = [row for row in listing["data"] if isinstance(row, dict) and row.get("status") == 2]
+        for row in payload["data"]:
+            if not isinstance(row, dict):
+                continue
+            item = str(row.get("item_name", ""))
+            candidates = []
+            for package in active:
+                name = str(package.get("respack_name", ""))
+                if "回源" in item and "回源" in name:
+                    candidates.append(package)
+                elif "CDN加速" in item and "回源" not in name and "加速" in name:
+                    candidates.append(package)
+                elif "AI推理" in item and "推理" in name:
+                    candidates.append(package)
+            if len(candidates) == 1:
+                row["effective_start"] = candidates[0].get("effective_start")
+                row["effective_end"] = candidates[0].get("effective_end")
+            elif candidates:
+                ends = [x.get("effective_end") for x in candidates if isinstance(x.get("effective_end"), str)]
+                starts = [x.get("effective_start") for x in candidates if isinstance(x.get("effective_start"), str)]
+                if ends: row["effective_end"] = min(ends)
+                if starts: row["effective_start"] = min(starts)
         return payload["data"]
     except ResourceFetchError:
         raise
