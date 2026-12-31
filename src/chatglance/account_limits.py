@@ -874,8 +874,13 @@ def render_account_limits_html(data: dict[str, Any], *, allow_controls: bool = T
         if resource.get("type") in CREDIT_TYPES:
             resource_cards.append(_render_credit(resource, today=datetime.now(BEIJING_TIMEZONE).date()))
             continue
-        if resource.get("type") != "aliyun-shared-traffic":
+        if resource.get("type") not in {"aliyun-shared-traffic", "qiniu-traffic"}:
             continue
+        qiniu = resource.get("type") == "qiniu-traffic"
+        traffic_title = "七牛云流量资源包" if qiniu else "阿里云公网共享流量"
+        traffic_url = (resource.get("source_url") or
+                       ("https://developer.qiniu.com/account/0-financial-external-api-documentation" if qiniu
+                        else "https://help.aliyun.com/zh/user-center/developer-reference/api-bssopenapi-2017-12-14-queryresourcepackageinstances"))
         status = text_value(resource.get("status"))
         checked = html_text(_fmt_beijing_iso(resource.get("checked_at")))
         success = html_text(_fmt_beijing_iso(resource.get("last_successful_at")))
@@ -912,8 +917,8 @@ def render_account_limits_html(data: dict[str, Any], *, allow_controls: bool = T
                           if exhausted else '')
         resource_cards.append(
             '<article class="codex-account-card site-style-card resource-card"><div class="codex-account-card-body">'
-            '<div class="codex-account-card-head"><h3>阿里云公网共享流量</h3></div>'
-            f'<p class="limit-muted">账号级 · 有余额资源包 · <a href="{html_text(SOURCE_URL)}">阿里云资源包 API</a></p>'
+            f'<div class="codex-account-card-head"><h3>{html_text(traffic_title)}</h3></div>'
+            f'<p class="limit-muted">账号级 · 有余额资源包 · <a href="{html_text(traffic_url)}">资源包 API</a></p>'
             f'<p class="limit-status-line">{resource_status.get(status, "当前用量未知")}{" · 显示过期缓存" if stale else ""}</p>'
             f'<div class="resource-pack-grid">{"".join(metrics)}</div>'
             f'{exhausted_note}'

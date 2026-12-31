@@ -9,7 +9,7 @@ from .account_limits import (
     BEIJING_TIMEZONE, _fmt_reset, _render_credit, _safe_number, html_text, normalize_account_limits_data,
 )
 from .gemini_view import render_gemini, render_ultra
-from .resource_subscriptions import AZURE_TYPE, OPENAI_TYPE, SOURCE_TYPE, SOURCE_URL
+from .resource_subscriptions import AZURE_TYPE, OPENAI_TYPE, QINIU_TYPE, SOURCE_TYPE, SOURCE_URL, QINIU_SOURCE_URL
 from .subscription_accounts import render_accounts
 from .subscription_health import subscription_health
 from .subscription_refresh import local_time, timings
@@ -81,10 +81,14 @@ def _traffic(resource: dict) -> str:
         notice = f'<p class="limit-status-line sub-warning" role="status">{state}。{action}</p>'
     elif status == "empty":
         notice = f'<p class="limit-status-line">{state}</p>'
+    qiniu = resource.get("type") == QINIU_TYPE
+    title = "七牛云流量资源包" if qiniu else "阿里云公网共享流量"
+    source_url = QINIU_SOURCE_URL if qiniu else SOURCE_URL
+    anchor = QINIU_TYPE if qiniu else SOURCE_TYPE
     return f"""
-<article id="aliyun-shared-traffic" class="resource-card">
-  <div class="codex-account-card-head"><h3>阿里云公网共享流量</h3>
-    <a href="{SOURCE_URL}" target="_blank" rel="noopener noreferrer">资源包 API ↗</a></div>
+<article id="{anchor}" class="resource-card">
+  <div class="codex-account-card-head"><h3>{html_text(title)}</h3>
+    <a href="{html_text(source_url)}" target="_blank" rel="noopener noreferrer">资源包 API ↗</a></div>
   {notice}
   <div class="resource-pack-grid">{''.join(active)}</div>{note}
   <p class="limit-muted">{activity}（北京时间）</p>
@@ -164,6 +168,8 @@ def render_dashboard(data: dict) -> str:
         traffic.append(render_xmrth(resources[xmrth.TYPE], now=now, compact=True))
     if SOURCE_TYPE in resources:
         traffic.append(_traffic(resources[SOURCE_TYPE]))
+    if QINIU_TYPE in resources:
+        traffic.append(_traffic(resources[QINIU_TYPE]))
     if traffic:
         section("traffic", "网络流量", '<div class="sub-network">' + "".join(traffic) + "</div>")
     stamp = local_time(normalized["generated_at"])

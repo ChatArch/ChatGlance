@@ -7,6 +7,12 @@ sources:
     enabled: true
     profile: example
 
+  # Qiniu monthly resource-pack summary. The named profile is managed by ChatEnv.
+  - id: qiniu-traffic
+    type: qiniu-traffic
+    enabled: false
+    profile: wzh
+
   # ChatBrowser writes private/<type>/<id>.browser.json under the main runtime.
   # Azure also accepts a manual private/azure-student-credit/students.json.
   - id: students

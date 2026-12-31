@@ -23,7 +23,7 @@ ChatGlance 为个人工作台和 Glance 仪表盘采集项目、服务器、站�
 在主站的 Python 3.10 或更新环境中安装。只需工作台时选 `ChatGlance[web]`。下面的命令同时安装只读 Server 所需的 ChatServe 0.2.2 或兼容的 0.2.x 版本。
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.14'
+python -m pip install 'ChatGlance[web,server]==0.5.15'
 chatglance --version
 chatglance --tree
 ```
@@ -37,7 +37,7 @@ chatglance --tree
 - 在订阅详情页按赠金、Codex 账号、模型限额或网络流量查看。账号可以只看异常，输入模型名可以搜索折叠的免费模型。
 - 登录后可单独查看 Gemini Ultra 开发者赠金的所属月份、到期日和应用状态。赠金卡不提供可用余额。
 - 主站订阅页可通过 ChatBrowser 查看 Gemini API 免费层各模型过去 1 天的峰值与上限。配置见[工作台](docs/site/workbench.md)。ChatGlance 无需读取 Gemini 密钥。
-- 主站登录后的订阅页可显示 Azure for Students、ChatGPT Pro API 额度与 XMRth 流量。`chatclash-xmrth` 通过 SSH 只读获取摘要和每日签到回执，超过 90 分钟提示过期。登录和签到由远端 ChatClash 负责。来源示例见[资源配置](examples/resource-subscriptions.example.yml)。
+- 主站登录后的订阅页可显示 Azure for Students、ChatGPT Pro API 额度、七牛云资源包与 XMRth 流量。`chatclash-xmrth` 通过 SSH 只读获取摘要和每日签到回执，超过 90 分钟提示过期。登录和签到由远端 ChatClash 负责。来源示例见[资源配置](examples/resource-subscriptions.example.yml)。
 
 ## 账号重置卡
 
@@ -79,7 +79,7 @@ sources:
 
 分页核对完整有效资源包列表后再筛选共享流量包；API 的 `TotalCount`、`PageNum`、`PageSize` 可为数字字符串。只对 `0 Byte` 余量允许与 GB 总量的单位差异（零在任何单位下都是零），非零混合单位仍拒绝，不盲目换算或合计。一个卡片展示各有余额包的独立进度条；API 仍列出的耗尽包只计数提示，不冒充第三个可用进度。失败后的旧用量仅在来源类型及命名 profile 仍相同时保留，且旧记录会重新校验；切换来源或 profile 不会继承另一个账号的用量。
 
-主站登录后的订阅页支持 Azure for Students 和 ChatGPT Pro 的 API 赠金，可与阿里云流量卡同时启用。参照[配置示例](examples/resource-subscriptions.example.yml)启用对应来源，并让 ChatBrowser 每天将[额度快照](docs/infra.md#browser-credit-cards-optional)写入运行目录。工作台下次加载订阅页时就能看到新结果，页面会分别显示采集时间和官方数据截至日期。采集失败或超过 36 小时未成功时，卡片提示原因并保留上次核实的余额。Azure 仍支持人工快照。Pro 的 `monthly_usd` 只标明计划额度，首次成功采集前余额显示为未知。
+主站登录后的订阅页支持 Azure for Students、ChatGPT Pro 的 API 赠金、阿里云流量卡和七牛云资源包，可同时启用。参照[配置示例](examples/resource-subscriptions.example.yml)启用对应来源，并让 ChatBrowser 每天将[额度快照](docs/infra.md#browser-credit-cards-optional)写入运行目录。工作台下次加载订阅页时就能看到新结果，页面会分别显示采集时间和官方数据截至日期。采集失败或超过 36 小时未成功时，卡片提示原因并保留上次核实的余额。Azure 仍支持人工快照。Pro 的 `monthly_usd` 只标明计划额度，首次成功采集前余额显示为未知。
 
 工作台从 0.5.9 起移除重置日历，账号窗口的重置时间、重置卡和最近状态仍可查看。原生 Go 站点的日历保持原状。
 
