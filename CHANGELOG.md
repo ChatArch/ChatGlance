@@ -1,8 +1,12 @@
 # Changelog
 
+## 0.5.15 - 2026-12-31
+
+- Add a read-only Qiniu Cloud resource-pack source backed by the ChatEnv `Qiniu` profile. Display monthly totals, used amounts and remaining quota in the traffic section.
+
 ## Unreleased
 
-## 0.5.14 - 2026-12-31
+## 0.5.15 - 2026-12-31
 
 - Show the membership tier and credit balance from the official Kling CLI in the signed-in subscription table. Include the source in regular refreshes and health reporting. The balance is displayed once, without inferring a daily grant.
 

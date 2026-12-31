@@ -7,7 +7,7 @@ from math import isfinite
 
 from . import gemini, google_ai, kling, xmrth
 from .account_limits import BEIJING_TIMEZONE, _quota_rows, _safe_number, text_value
-from .resource_subscriptions import AZURE_TYPE, OPENAI_TYPE, SOURCE_TYPE
+from .resource_subscriptions import AZURE_TYPE, OPENAI_TYPE, QINIU_TYPE, SOURCE_TYPE
 from .subscription_accounts import _kling_balance, _warnings
 from .subscription_refresh import local_time
 
@@ -20,6 +20,7 @@ _RESOURCES = {
     kling.TYPE: ("可灵 AI", "kling"),
     xmrth.TYPE: ("XMRth", "xmrth"),
     SOURCE_TYPE: ("阿里云公网共享流量", "aliyun-shared-traffic"),
+    QINIU_TYPE: ("七牛云流量资源包", QINIU_TYPE),
 }
 _REASONS = {
     "pending": "等待首次采集", "overdue": "读数过期", "network_error": "网络异常",
@@ -39,7 +40,7 @@ def _day(value: object) -> date | None:
 
 def _resource_warning(row, now, success):
     kind, status = row.get("type"), text_value(row.get("status"))
-    if status != "ok" and not (status == "empty" and kind == SOURCE_TYPE):
+    if status != "ok" and not (status == "empty" and kind in {SOURCE_TYPE, QINIU_TYPE}):
         return _REASONS.get(status, "采集失败")
     if row.get("stale"):
         return "读数过期"

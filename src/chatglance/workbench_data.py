@@ -57,11 +57,11 @@ def _project(directory: Path, key: str, private: bool):
                           for r in rows[:8]])
     if key == "account-limits":
         from . import gemini, google_ai, kling, xmrth
-        from .resource_subscriptions import AZURE_TYPE, OPENAI_TYPE, SOURCE_TYPE
+        from .resource_subscriptions import AZURE_TYPE, OPENAI_TYPE, QINIU_TYPE, SOURCE_TYPE
         from .subscription_health import subscription_health
         from .workbench_pages import subscription_snapshot
 
-        labels = {SOURCE_TYPE: "阿里云公网共享流量", AZURE_TYPE: "Azure for Students",
+        labels = {SOURCE_TYPE: "阿里云公网共享流量", QINIU_TYPE: "七牛云流量资源包", AZURE_TYPE: "Azure for Students",
                   OPENAI_TYPE: "ChatGPT Pro API 赠金", xmrth.TYPE: "XMRth",
                   gemini.TYPE: "Gemini API 免费额度", gemini.ULTRA_TYPE: "Gemini Ultra 开发者赠金"}
         data = subscription_snapshot(directory.parent)

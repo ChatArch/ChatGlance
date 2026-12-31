@@ -23,7 +23,7 @@ ChatGlance collects project, server, site and subscription snapshots for a perso
 Use Python 3.10 or newer in the main site's environment. Choose `ChatGlance[web]` for the workbench alone. The following command also installs ChatServe 0.2.2 or a compatible later 0.2.x release for read-only Server access.
 
 ```bash
-python -m pip install 'ChatGlance[web,server]==0.5.14'
+python -m pip install 'ChatGlance[web,server]==0.5.15'
 chatglance --version
 chatglance --tree
 ```
@@ -45,8 +45,8 @@ Expand an account to review its usage and credits. The only redemption control i
 
 ## Browser credit cards
 
-The signed-in main workbench can display Azure for Students and ChatGPT Pro API
-credits together. A daily ChatBrowser collector writes a private snapshot for
+The signed-in main workbench can display Azure for Students, ChatGPT Pro API
+credits, Qiniu Cloud resource packs and XMRth traffic together. A daily ChatBrowser collector writes a private snapshot for
 each enabled source. Reloading the page shows the latest attempt, provider
 date and any error alongside the last verified balance. A configured Pro plan
 amount alone leaves the balance unknown. See the [source setup and snapshot

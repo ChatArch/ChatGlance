@@ -214,7 +214,8 @@ def _collect_page(key: str, root: Path, stage: Path, *, profiles: Sequence[str] 
         from .instances import instance_home
         from . import gemini, google_ai, kling, xmrth
         from .resource_subscriptions import (
-            CREDIT_TYPES, SOURCE_TYPE, load_resource_config, collect_resources, fetch_aliyun_shared_traffic,
+            CREDIT_TYPES, SOURCE_TYPE, QINIU_TYPE, load_resource_config, collect_resources,
+            fetch_aliyun_shared_traffic, fetch_qiniu_traffic,
         )
         # This file belongs to one runtime. Named instances never inherit the
         # main runtime's cloud source or any default ChatGlance profile flag.
@@ -254,12 +255,14 @@ def _collect_page(key: str, root: Path, stage: Path, *, profiles: Sequence[str] 
         else:
             legacy = [row for row in data.get("resources", previous.get("resources", []))
                       if isinstance(row, dict) and row.get("kind") == "codex"]
+            def fetch_resource(source):
+                return fetch_qiniu_traffic(source) if source["type"] == QINIU_TYPE else fetch_aliyun_shared_traffic(source)
             cloud = collect_resources(resource_sources, previous.get("resources", []),
-                                      fetch_aliyun_shared_traffic,
+                                      fetch_resource,
                                       now=datetime.now(timezone.utc).isoformat(), private_dir=root / "private")
             data["resources"] = legacy + cloud
         partial = bool(data.get("refresh_status", {}).get("failed_count")) or data.get("codex_reset", {}).get("status") not in {"ok", "skipped"}
-        monitored = (SOURCE_TYPE, xmrth.TYPE, gemini.TYPE, gemini.ULTRA_TYPE, google_ai.TYPE, kling.TYPE, *CREDIT_TYPES)
+        monitored = (SOURCE_TYPE, QINIU_TYPE, xmrth.TYPE, gemini.TYPE, gemini.ULTRA_TYPE, google_ai.TYPE, kling.TYPE, *CREDIT_TYPES)
         partial = partial or any(row.get("status") not in {"ok", "empty"}
                                  for row in data.get("resources", []) if row.get("type") in monitored)
         return PageUpdate(key, data, render_page(key, data, allow_controls=instance is None), partial=partial)

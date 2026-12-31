@@ -6,7 +6,7 @@ import pytest
 from chatglance.account_limits import render_account_limits_html
 from chatglance.resource_subscriptions import (
     ResourceFetchError, collect_resources, load_resource_config,
-    normalize_package, query_aliyun_packages,
+    QINIU_TYPE, normalize_package, normalize_qiniu_package, query_aliyun_packages,
 )
 
 
@@ -16,6 +16,9 @@ PACKAGE = {"InstanceId": "flowpack-example-1", "CommodityCode": "flowpack", "Pac
            "TotalAmount": "100", "TotalAmountUnit": "GB", "RemainingAmount": "25", "RemainingAmountUnit": "GB",
            "EffectiveTime": "2026-11-01T00:00:00Z", "ExpiryTime": "2026-12-01T00:00:00Z"}
 NOW = "2026-11-17T09:00:00Z"
+QINIU = {"id": QINIU_TYPE, "type": QINIU_TYPE, "enabled": True, "profile": "wzh"}
+QINIU_ROW = {"item_name": "CDN加速通用计费项", "zone_name": "中国大陆", "available_time": "全时段",
+             "total_surplus": 236, "month_used": 44, "month_remain": 192, "respack_unit": "GB"}
 
 
 def test_distribution_requires_explicit_profile_load_api():
@@ -41,6 +44,23 @@ def test_config_validates_entire_batch_before_collection(tmp_path):
 def test_disabled_source_never_fetches():
     source = {**SOURCE, "enabled": False}
     assert collect_resources([source], [], lambda _: pytest.fail("fetched"), now=NOW) == []
+
+
+def test_qiniu_monthly_resource_package_is_normalized_and_rendered():
+    assert normalize_qiniu_package(QINIU_ROW)["remaining"] == 192
+    result = collect_resources([QINIU], [], lambda source: [QINIU_ROW], now=NOW)
+    assert result[0]["status"] == "ok" and result[0]["type"] == QINIU_TYPE
+    html = render_account_limits_html({"generated_at": NOW, "resources": result, "codex": []})
+    assert "七牛云流量资源包" in html and "192 GB" in html and "44 GB" in html
+
+
+def test_qiniu_permission_failure_retains_safe_cache():
+    previous = collect_resources([QINIU], [], lambda source: [QINIU_ROW], now=NOW)[0]
+    denied = collect_resources([QINIU], [previous],
+                               lambda source: (_ for _ in ()).throw(ResourceFetchError("permission_denied")),
+                               now="2026-11-18T09:00:00Z")[0]
+    assert denied["status"] == "permission_denied" and denied["stale"] is True
+    assert denied["records"][0]["remaining"] == 192
 
 
 @pytest.mark.parametrize("change", [

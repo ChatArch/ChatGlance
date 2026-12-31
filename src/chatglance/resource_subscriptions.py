@@ -15,10 +15,12 @@ from . import gemini, google_ai, kling, xmrth
 from .timestamps import parse_observation_time
 
 SOURCE_TYPE = "aliyun-shared-traffic"
+QINIU_TYPE = "qiniu-traffic"
 AZURE_TYPE = "azure-student-credit"
 OPENAI_TYPE = "openai-api-credit"
 CREDIT_TYPES = (AZURE_TYPE, OPENAI_TYPE)
 SOURCE_URL = "https://help.aliyun.com/zh/user-center/developer-reference/api-bssopenapi-2017-12-14-queryresourcepackageinstances"
+QINIU_SOURCE_URL = "https://developer.qiniu.com/account/0-financial-external-api-documentation"
 _ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,47}\Z")
 _PROFILE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,47}\Z")
 _PACK_ID = re.compile(r"flowpack-[A-Za-z0-9_-]+\Z", re.I)
@@ -82,6 +84,11 @@ def load_resource_config(path: Path) -> list[dict[str, Any]]:
             if (set(item) != {"id", "type", "enabled", "profile"}
                     or not isinstance(item["profile"], str) or not _PROFILE.fullmatch(item["profile"])):
                 raise ValueError("invalid shared traffic source")
+        elif item.get("type") == QINIU_TYPE:
+            if (set(item) != {"id", "type", "enabled", "profile"}
+                    or item["id"] != QINIU_TYPE
+                    or not isinstance(item["profile"], str) or not _PROFILE.fullmatch(item["profile"])):
+                raise ValueError("invalid Qiniu traffic source")
         elif item.get("type") == kling.TYPE:
             if item["id"] != kling.TYPE or set(item) != {"id", "type", "enabled"}:
                 raise ValueError("invalid Kling subscription source")
@@ -449,6 +456,31 @@ def normalize_package(raw: dict[str, Any]) -> dict[str, Any]:
             "region": region, "deduct_type": "Absolute" if raw.get("DeductType") == "Absolute" else "未知"}
 
 
+def normalize_qiniu_package(raw: dict[str, Any]) -> dict[str, Any]:
+    """Normalize one Qiniu monthly resource-pack overview row."""
+    if not isinstance(raw, dict):
+        raise ValueError("invalid Qiniu resource package")
+    item = raw.get("item_name")
+    zone = raw.get("zone_name")
+    window = raw.get("available_time")
+    unit = raw.get("respack_unit")
+    if (not isinstance(item, str) or not 1 <= len(item) <= 120
+            or not isinstance(zone, str) or not 1 <= len(zone) <= 80
+            or not isinstance(window, str) or not 1 <= len(window) <= 40
+            or not isinstance(unit, str) or not re.fullmatch(r"[A-Za-z0-9/._-]{1,24}", unit)):
+        raise ValueError("invalid Qiniu resource package labels")
+    total = _amount(raw.get("total_surplus"))
+    used = _amount(raw.get("month_used"))
+    remaining = _amount(raw.get("month_remain"))
+    if total < 0 or used < 0 or remaining < 0 or remaining > total or used > total:
+        raise ValueError("invalid Qiniu resource package quantities")
+    identity = hashlib.sha256(f"{item}\0{zone}\0{window}\0{unit}".encode()).hexdigest()[:24]
+    return {"id": f"qiniu-{identity}", "label": item, "total": _number(total),
+            "remaining": _number(remaining), "used": _number(used), "unit": unit,
+            "progress_percent": float(used / total * 100) if total else None,
+            "region": zone, "available_time": window}
+
+
 def query_aliyun_packages(fetch_page: Callable[[int, int], dict], *, page_size: int = 300) -> list[dict]:
     if type(page_size) is not int or not 1 <= page_size <= 300:
         raise ValueError("invalid page size")
@@ -573,6 +605,26 @@ def fetch_aliyun_shared_traffic(source: dict[str, Any]) -> list[dict]:
     raise ResourceFetchError(kind or "network_error")
 
 
+def fetch_qiniu_traffic(source: dict[str, Any]) -> list[dict]:
+    """Read Qiniu's current monthly resource-pack summary through Chatqiniu."""
+    try:
+        from chatqiniu.client import QiniuApiError, QiniuClient
+        from chatqiniu.config import load_settings
+        payload = QiniuClient(load_settings(source["profile"])).billing_resource_pack_month_overview()
+        if not isinstance(payload, dict) or payload.get("code") != 0 or not isinstance(payload.get("data"), list):
+            raise ResourceFetchError("invalid_data")
+        return payload["data"]
+    except ResourceFetchError:
+        raise
+    except Exception as exc:
+        code = str(getattr(exc, "status_code", ""))
+        if code in {"401", "403"}:
+            raise ResourceFetchError("permission_denied") from exc
+        if exc.__class__.__name__ == "QiniuApiError":
+            raise ResourceFetchError("network_error") from exc
+        raise ResourceFetchError("auth_error" if "credential" in str(exc).lower() else "network_error") from exc
+
+
 def _selector(source: dict[str, Any]) -> str:
     """Stable nonsecret binding; profile labels never enter public snapshots."""
     identity = f'{source["type"]}\0{source["profile"]}'.encode("utf-8")
@@ -598,13 +650,26 @@ def _safe_cached(prior: dict, selector: str, source_type: str) -> tuple[list[dic
         for row in rows:
             if not isinstance(row, dict):
                 return None
-            normalized = normalize_package({
-                "InstanceId": row["id"], "TotalAmount": row["total"],
-                "RemainingAmount": row["remaining"], "TotalAmountUnit": row["unit"],
-                "RemainingAmountUnit": row["unit"], "EffectiveTime": row["effective_at"],
-                "ExpiryTime": row["expires_at"], "Region": row.get("region"),
-                "DeductType": row.get("deduct_type"),
-            })
+            if source_type == QINIU_TYPE:
+                normalized = dict(row)
+                if (not isinstance(normalized.get("id"), str) or not normalized["id"].startswith("qiniu-")
+                        or not isinstance(normalized.get("label"), str)
+                        or not isinstance(normalized.get("unit"), str)):
+                    return None
+                normalized = normalize_qiniu_package({
+                    "item_name": normalized["label"], "zone_name": normalized.get("region", "未知区域"),
+                    "available_time": normalized.get("available_time", "全时段"),
+                    "total_surplus": normalized["total"], "month_used": normalized["used"],
+                    "month_remain": normalized["remaining"], "respack_unit": normalized["unit"],
+                })
+            else:
+                normalized = normalize_package({
+                    "InstanceId": row["id"], "TotalAmount": row["total"],
+                    "RemainingAmount": row["remaining"], "TotalAmountUnit": row["unit"],
+                    "RemainingAmountUnit": row["unit"], "EffectiveTime": row["effective_at"],
+                    "ExpiryTime": row["expires_at"], "Region": row.get("region"),
+                    "DeductType": row.get("deduct_type"),
+                })
             if normalized["id"] in seen or _amount(row["used"]) != _amount(normalized["used"]):
                 return None
             if normalized["progress_percent"] is None:
@@ -650,12 +715,15 @@ def collect_resources(sources: list[dict], previous: list[dict], fetch_source: C
             continue
         prior = old.get(source["id"], {})
         selector = _selector(source)
-        result = {"id": source["id"], "type": source["type"], "label": "阿里云公网共享流量",
-                  "scope": "账号级", "source_url": SOURCE_URL, "selector": selector, "checked_at": now,
+        label = "七牛云流量资源包" if source["type"] == QINIU_TYPE else "阿里云公网共享流量"
+        source_url = QINIU_SOURCE_URL if source["type"] == QINIU_TYPE else SOURCE_URL
+        normalizer = normalize_qiniu_package if source["type"] == QINIU_TYPE else normalize_package
+        result = {"id": source["id"], "type": source["type"], "label": label,
+                  "scope": "账号级", "source_url": source_url, "selector": selector, "checked_at": now,
                   "last_successful_at": None, "stale": False, "records": []}
         try:
             rows = fetch_source(source)
-            result["records"] = [normalize_package(row) for row in rows]
+            result["records"] = [normalizer(row) for row in rows]
             result["status"] = "ok" if result["records"] else "empty"
             result["last_successful_at"] = now
         except ResourceFetchError as exc:
